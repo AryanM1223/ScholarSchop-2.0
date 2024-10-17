@@ -1,0 +1,23 @@
+{
+  "name": "scholar_shop",
+  "version": "1.0.0",
+  "description": "A buying and selling app for student products",
+  "main": "server.js",
+  "scripts": {
+    "test": "run dev",
+    "start": "node server.js"
+  },
+  "author": "Aryan and Krish",
+  "license": "ISC",
+  "dependencies": {
+    "bcrypt": "^5.1.1",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "jwtoken": "^0.0.0",
+    "nodemon": "^3.1.0",
+    "pg": "^8.11.5",
+    "pg-hstore": "^2.3.4",
+    "sequelize": "^6.37.3"
+  }
+}
