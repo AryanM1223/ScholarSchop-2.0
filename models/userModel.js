@@ -9,7 +9,7 @@ const User = sequelize.define('User', {
     autoIncrement: true,
   },
   phoneNumber:{
-    type:DataTypes.INTEGER,
+    type:DataTypes.STRING(25),
     allowNull:true
   },
   password: {

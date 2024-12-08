@@ -1,57 +1,33 @@
-const ErrorHandler = require("../utils/errorHandler");
-const jwt = require("jsonwebtoken");
-const User = require("../models/userModel");
+const jwt = require('jsonwebtoken');
+const User = require('../models/userModel'); 
+const dotenv = require('dotenv');
+const ErrorHandler = require('../utils/errorHandler'); 
+
 
 exports.isAuthenticated = async (req, res, next) => {
-  const { refreshToken } = req.cookies;
-  const accessToken = req.headers["authorization"];
+  const token = req.headers['authorization'] && req.headers['authorization'].split(' ')[1];
+  console.log('Authorization Header:', req.headers['authorization']);
+  console.log('Extracted Token:', token);
 
-  // Check if neither token exists
-  if (!accessToken && !refreshToken) {
-    return next(new ErrorHandler("Access Denied. No token provided.", 401));
+  if (!token) {
+    return res.status(401).json({ message: 'Access Denied. No token provided.' });
   }
 
   try {
-    // Check if there's an access token and remove 'Bearer ' from the token
-    if (accessToken && accessToken.startsWith("Bearer ")) {
-      const token = accessToken.substring(7); // Remove 'Bearer ' from the token
-      const decodedData = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    console.log('Decoded Token:', decoded);
 
-      // Find the user by decoded token ID
-      req.user = await User.findById(decodedData.id);
+    req.user = await User.findByPk(decoded.id);
+    console.log('Authenticated User:', req.user);
 
-      if (!req.user) {
-        return next(new ErrorHandler("User not found", 404));
-      }
-
-      next();
-    } else {
-      // If there's no access token or it's invalid, check for the refresh token
-      if (!refreshToken) {
-        return next(new ErrorHandler("Access Denied. No refresh token provided.", 401));
-      }
-
-      try {
-        const decoded = jwt.verify(refreshToken, process.env.REFRESH_SECRET);
-        const user = await User.findById(decoded.id);
-
-        if (!user) {
-          return next(new ErrorHandler("User not found", 404));
-        }
-
-        // Generate a new access token using user's details
-        const newAccessToken = user.getJWTToken(process.env.JWT_EXPIRY, process.env.JWT_SECRET);
-
-        // Update the header with the new access token
-        res.header("Authorization", `Bearer ${newAccessToken}`);
-        req.user = user;
-
-        next();
-      } catch (error) {
-        return next(new ErrorHandler("Invalid refresh token.", 400));
-      }
+    if (!req.user) {
+      return res.status(404).json({ message: 'User not found in database.' });
     }
+
+    next();
   } catch (error) {
-    return next(new ErrorHandler("Invalid access token.", 400));
+    console.error('Authentication Error:', error.message);
+    return res.status(401).json({ message: 'Invalid or malformed token.' });
   }
 };
+

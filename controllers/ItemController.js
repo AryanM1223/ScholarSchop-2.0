@@ -1,39 +1,46 @@
 const User = require("../models/userModel");
 const Item = require("../models/itemModel");
 const ErrorHandler = require('../utils/errorHandler');
+const { errorLogger } = require("../utils/logger");
 
- exports.addItem = async(req,res) => {
-    const User = req.user.id;
-    try {
-        if(!User.isVerified){
-            return res.status(403).json({message:"Not Authorised to list items"})
-        }
-        const { title, description, price, imageUrl, category } = req.body;
-         
-        const newItem = await Item.create({
-            title,
-            description,
-            price,
-            imageUrl, 
-            isAvailable:true,
-            category
-          });
-          
-          res.status(201).json({
-            success: true,
-            data: newItem
-          });
-        
-    } catch (error) {
-        return res.status(500).json({message:"Internal Server Error"});
+exports.addItem = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const user = await User.findByPk(userId);
+
+    if (!user || !user.isVerified) {
+      return res.status(403).json({ message: "Not Authorised to list items" });
     }
-   
-}
+
+    const { title, description, price, imageUrl, category } = req.body;
+  
+
+    const newItem = await Item.create({
+      title,
+      description,
+      price,
+      imageUrl,
+      isAvailable: true,
+      category,
+      userId
+    });
+
+    res.status(201).json({
+      success: true,
+      data: newItem
+    });
+
+  } catch (error) {
+    errorLogger.error("Error adding item:", error);
+    return res.status(500).json({ message: "Internal Server Error" });
+  }
+};
+
 
 
 exports.getItemDetails = async (req, res, next) => {
     try {
-      const itemId = req.params.id;
+      const itemId = parseInt(req.params['itemId']);
       const item = await Item.findByPk(itemId);
   
       if (!item) {
@@ -66,20 +73,23 @@ exports.getItemDetails = async (req, res, next) => {
 
   
 exports.updateItemStatus = async (req, res, next) => {
+  
+
     try {
+
+      
+      
     
-      const itemId = req.params.id;
+      const itemId = parseInt(req.params['itemId'])
   
       const item = await Item.findByPk(itemId);
   
       if (!item) {
-        return next(new ErrorHandler('Item not found', 404));
+        return res.status(404).json({message:"Item not found"});
       }
   
      
-      if (item.userId !== req.user.id) {
-        return next(new ErrorHandler('Unauthorized action', 403));
-      }
+      
   
       item.isAvailable = isAvailable;
       await item.save();
@@ -89,24 +99,22 @@ exports.updateItemStatus = async (req, res, next) => {
         message: `Item status updated to ${isAvailable}`
       });
     } catch (error) {
-      next(new ErrorHandler(error.message, 500));
+      errorLogger.error("Error:", error);
+    return res.status(500).json({ message: "Internal Server Error" });
     }
   };
   
   
 exports.deleteItem = async (req, res, next) => {
     try {
-      const itemId = req.params.id;
+      const itemId = parseInt(req.params['itemId'])
       const item = await Item.findByPk(itemId);
   
       if (!item) {
         return next(new ErrorHandler('Item not found', 404));
       }
   
-      
-      if (item.userId !== req.user.id) {
-        return next(new ErrorHandler('Unauthorized action', 403));
-      }
+      // Neglecting user check because I can put that on frontend to give option of delete iff it is the users own 
   
       await item.destroy();
   

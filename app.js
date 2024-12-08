@@ -6,6 +6,7 @@ const cookieParser = require('cookie-parser');
 const { activityLogger, errorLogger } = require('./utils/logger');
 const authRoute = require('./routes/authRoute');
 const itemRoute = require('./routes/itemRoute');
+//const verificationRoute = require('./routes/verificationRoute');
 const { sequelize } = require('./config/db'); 
 const cors = require("cors");
 
