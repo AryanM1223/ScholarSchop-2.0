@@ -1,6 +1,6 @@
 const { sequelize } = require('../config/db');
 const { DataTypes } = require('sequelize');
-const jwt = require('jsonwebtoken'); // Ensure jwt is imported if used
+const jwt = require('jsonwebtoken'); 
 
 const User = sequelize.define('User', { 
   id: {
