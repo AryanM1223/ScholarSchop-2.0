@@ -107,6 +107,7 @@ exports.updateItemStatus = async (req, res, next) => {
   
 exports.deleteItem = async (req, res, next) => {
     try {
+      const userId = req.user.id;
       const itemId = parseInt(req.params['itemId'])
       const item = await Item.findByPk(itemId);
   
@@ -114,7 +115,9 @@ exports.deleteItem = async (req, res, next) => {
         return next(new ErrorHandler('Item not found', 404));
       }
   
-      // Neglecting user check because I can put that on frontend to give option of delete iff it is the users own 
+      if(item.userId!=userId){
+         res.status(401).json({message:"Not Authroised"});
+      }
   
       await item.destroy();
   

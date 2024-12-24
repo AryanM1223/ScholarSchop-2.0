@@ -7,6 +7,7 @@ const { activityLogger, errorLogger } = require('./utils/logger');
 const authRoute = require('./routes/authRoute');
 const itemRoute = require('./routes/itemRoute');
 //const verificationRoute = require('./routes/verificationRoute');
+const reportRoute = require('./routes/reportRoute');
 const { sequelize } = require('./config/db'); 
 const cors = require("cors");
 
@@ -35,6 +36,7 @@ app.use((req, res, next) => {
 
 app.use('/auth', authRoute);
 app.use('/item',itemRoute);
+app.use('/report',reportRoute);
 
 
 // Error Handling Middleware

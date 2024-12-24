@@ -7,7 +7,7 @@ router.post("/add-item",isAuthenticated,addItem);
 router.get("/get-item-details/:itemId",getItemDetails);
 router.get("/get-all-items",getAllItems);
 router.put("/update-item-status/:itemId",updateItemStatus);
-router.delete("delete-item/:itemId",deleteItem);
+router.delete("/delete-item/:itemId",isAuthenticated,deleteItem);
 
 
 
