@@ -1,9 +1,9 @@
 const { Sequelize } = require('sequelize');
 
 // Create a Sequelize instance
-const sequelize = new Sequelize('HospitalDb', 'postgres', 'aryan', {
+const sequelize = new Sequelize('ScholarShop', 'postgres', '1234', {
   host: 'localhost',
-  port: 6000,
+  port: 5432,
   dialect: 'postgres',
   logging: false, // Set to true if you want to see SQL queries
 });

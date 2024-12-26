@@ -6,6 +6,8 @@ const cookieParser = require('cookie-parser');
 const { activityLogger, errorLogger } = require('./utils/logger');
 const authRoute = require('./routes/authRoute');
 const itemRoute = require('./routes/itemRoute');
+const serviceRoute = require('./routes/serviceRoute');
+
 //const verificationRoute = require('./routes/verificationRoute');
 const { sequelize } = require('./config/db'); 
 const cors = require("cors");
@@ -35,6 +37,7 @@ app.use((req, res, next) => {
 
 app.use('/auth', authRoute);
 app.use('/item',itemRoute);
+app.use('/service',serviceRoute);
 
 
 // Error Handling Middleware
