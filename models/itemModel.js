@@ -33,7 +33,7 @@ const Item = sequelize.define('item', {
     allowNull: false,
   },
   category: {
-    type: DataTypes.STRING,
+    type: DataTypes.STRING, // Options to be put in 
     allowNull: false,
   },
   isAvailable: {
