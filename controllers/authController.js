@@ -34,7 +34,7 @@ exports.registerUser = async(req,res) => {
     profilePicUrl
   });
 
-  return res.status(201).json({ message: 'User registered successfully', user: newUser });
+  sendToken(newUser, 200, res);
   
  } catch (error) {
   errorLogger.error("An error occured", error);
