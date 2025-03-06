@@ -25,14 +25,27 @@ const Chat = sequelize.define('chat', {
     },
     allowNull: false,
   },
+  recieverId: {
+    type: DataTypes.INTEGER,
+    references: {
+      model: User,
+      key: 'id',
+    },
+    allowNull: false,
+  },
   message: {
-    type: DataTypes.STRING,
+    type: DataTypes.TEXT,
     allowNull: false,
   },
   timestamp: {
     type: DataTypes.DATE,
     defaultValue: DataTypes.NOW,
   },
+}, {
+  timestamps: true, 
 });
+
+
+
 
 module.exports = Chat;

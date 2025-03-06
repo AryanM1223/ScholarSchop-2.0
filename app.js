@@ -4,8 +4,10 @@ const dotenv = require('dotenv');
 const cookieParser = require('cookie-parser');
 const { activityLogger, errorLogger } = require('./utils/logger');
 const authRoute = require('./routes/authRoute');
+const chatRoute = require('./routes/chatRoute');
 const itemRoute = require('./routes/itemRoute');
 const reportRoute = require('./routes/reportRoute');
+const profileRoute = require("./routes/profileRoute");
 const { sequelize } = require('./config/db');
 const cors = require("cors");
 const http = require('http');
@@ -42,6 +44,8 @@ app.use((req, res, next) => {
 app.use('/auth', authRoute);
 app.use('/item', itemRoute);
 app.use('/report', reportRoute);
+app.use('/chat', chatRoute);
+app.use('/profile',profileRoute);
 
 // Error Handling Middleware
 app.use((err, req, res, next) => {
@@ -49,52 +53,6 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: err.message });
 });
 
-// Socket.IO connection handling
-io.on('connection', (socket) => {
-  console.log(`User connected: ${socket.id}`);
-
-  // Join a room based on userId and itemId
-  socket.on('joinRoom', ({ userId, itemId }) => {
-    const roomId = `item-${itemId}-user-${userId}`;
-    socket.join(roomId);
-    console.log(`User ${socket.id} joined room ${roomId}`);
-  });
-
-  // Handle chat message event and save message to the database
-  socket.on('chatMessage', async ({ userId, itemId, message }) => {
-    const roomId = `item-${itemId}-user-${userId}`;
-    console.log(`Message in room ${roomId} from user ${userId}: ${message}`);
-
-    try {
-      // Save the chat message to the database
-      const newChat = await Chat.create({
-        userId,      // the ID of the user sending the message
-        itemId,      // the item the chat is associated with
-        message,     // the chat message
-      });
-
-      // Emit the chat message to all users in the room
-      io.to(roomId).emit('chatMessage', { userId, message });
-
-      // Optionally, return the newly created chat message to the client
-      socket.emit('chatMessageResponse', {
-        success: true,
-        chat: newChat,
-      });
-    } catch (error) {
-      console.error("Error saving message:", error);
-      socket.emit('chatMessageResponse', {
-        success: false,
-        error: "Failed to save message",
-      });
-    }
-  });
-
-  // Handle disconnect event
-  socket.on('disconnect', () => {
-    console.log(`User disconnected: ${socket.id}`);
-  });
-});
 
 // Start the server and database connection
 const PORT = process.env.PORT || 5000;
