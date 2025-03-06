@@ -91,12 +91,12 @@ exports.updateItemStatus = async (req, res, next) => {
      
       
   
-      item.isAvailable = isAvailable;
+      item.isAvailable = !item.isAvailable;
       await item.save();
   
       res.status(200).json({
         success: true,
-        message: `Item status updated to ${isAvailable}`
+        message: `Item status updated to ${item.isAvailable}`
       });
     } catch (error) {
       errorLogger.error("Error:", error);

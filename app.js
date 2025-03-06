@@ -6,6 +6,11 @@ const { activityLogger, errorLogger } = require('./utils/logger');
 const authRoute = require('./routes/authRoute');
 const chatRoute = require('./routes/chatRoute');
 const itemRoute = require('./routes/itemRoute');
+
+const serviceRoute = require('./routes/serviceRoute');
+
+//const verificationRoute = require('./routes/verificationRoute');
+
 const reportRoute = require('./routes/reportRoute');
 const profileRoute = require("./routes/profileRoute");
 const { sequelize } = require('./config/db');
@@ -42,10 +47,13 @@ app.use((req, res, next) => {
 });
 
 app.use('/auth', authRoute);
+
 app.use('/item', itemRoute);
 app.use('/report', reportRoute);
 app.use('/chat', chatRoute);
+app.use('/service',serviceRoute);
 app.use('/profile',profileRoute);
+
 
 // Error Handling Middleware
 app.use((err, req, res, next) => {
