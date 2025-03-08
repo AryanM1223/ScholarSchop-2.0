@@ -43,5 +43,26 @@ exports.sendMessage = async (req, res) => {
     }
 };
 
+exports.getRecentChats = async (req, res) => {
+    try {
+      const { itemId } = req.params;
+      
+      // Get recent chat messages for this item
+      const chats = await Chat.findAll({
+        where: {
+          itemId: itemId
+        },
+        order: [['createdAt', 'DESC']],
+        limit: 10, // Get the 10 most recent messages
+        raw: true
+      });
+      
+      return res.status(200).json(chats);
+    } catch (error) {
+      console.error('Error fetching recent chats:', error);
+      return res.status(500).json({ error: 'Failed to fetch recent chats' });
+    }
+  };
+
 
 

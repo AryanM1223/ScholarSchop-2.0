@@ -129,3 +129,60 @@ exports.deleteItem = async (req, res, next) => {
       next(new ErrorHandler(error.message, 500));
     }
   };
+
+  exports.getItemById = async (req, res, next) => {
+    try {
+      const itemId = parseInt(req.params.itemId);
+      
+      // Fetch item with seller information
+      const item = await Item.findByPk(itemId);
+  
+      if (!item) {
+        return res.status(404).json({
+          success: false,
+          message: 'Item not found'
+        });
+      }
+  
+      // Return item in the format expected by the socket handler
+      // This matches the structure your socket code is expecting
+      res.status(200).json({
+        id: item.id,
+        title: item.title,
+        sellerId: item.userId, // Assuming userId is the seller's ID
+        userId: item.userId,   // Some implementations use this instead
+        price: item.price,
+        description: item.description,
+        // Include any other fields your socket handler might need
+        lastBuyerInteraction: item.lastBuyerInteraction || null
+      });
+    } catch (error) {
+      console.error('Error in getItemById:', error);
+      res.status(500).json({
+        success: false,
+        message: 'Server error while retrieving item'
+      });
+    }
+  };
+
+  exports.getItemBuyers = async (req, res) => {
+    try {
+      const { itemId } = req.params;
+      
+      // Get all chat messages for this item
+      const chats = await Chat.findAll({
+        where: {
+          itemId: itemId
+        },
+        attributes: ['userId'],
+        group: ['userId'],
+        raw: true
+      });
+      
+      // The result will be an array of unique buyers
+      return res.status(200).json(chats);
+    } catch (error) {
+      console.error('Error fetching item buyers:', error);
+      return res.status(500).json({ error: 'Failed to fetch item buyers' });
+    }
+  };
