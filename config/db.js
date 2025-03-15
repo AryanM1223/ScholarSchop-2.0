@@ -1,7 +1,7 @@
 const { Sequelize } = require('sequelize');
 
 // Create a Sequelize instance
-const sequelize = new Sequelize('ScholarShop', 'postgres', '1234', {
+const sequelize = new Sequelize('ScholarShop2', 'postgres', '1234', {
   host: 'localhost',
   port: 5432,
   dialect: 'postgres',
