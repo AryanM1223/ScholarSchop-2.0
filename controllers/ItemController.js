@@ -41,7 +41,12 @@ exports.addItem = async (req, res) => {
 exports.getItemDetails = async (req, res, next) => {
     try {
       const itemId = parseInt(req.params['itemId']);
-      const item = await Item.findByPk(itemId);
+      const item = await Item.findByPk(itemId,{
+        include:{
+          model:User,
+          attributes:["email"]
+        }
+      });
   
       if (!item) {
         return next(new ErrorHandler('Item not found', 404));
@@ -54,7 +59,7 @@ exports.getItemDetails = async (req, res, next) => {
     } catch (error) {
       next(new ErrorHandler(error.message, 500));
     }
-  };
+};
 
   exports.getAllItems = async (req, res, next) => {
     try {
