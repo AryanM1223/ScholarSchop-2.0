@@ -8,6 +8,10 @@ const User = sequelize.define('User', {
     primaryKey: true,
     autoIncrement: true,
   },
+  userName:{
+    type:DataTypes.STRING(50),
+    allowNull:false,
+  },
   phoneNumber:{
     type:DataTypes.STRING(25),
     allowNull:true

@@ -6,68 +6,76 @@ const { activityLogger, errorLogger } = require('../utils/logger');
 
 
 exports.registerUser = async(req,res) => {
-  const {firstName, lastName, phoneNumber, email, password,profilePicUrl } = req.body;
+  const { userName, phoneNumber, email, password, profilePicUrl } = req.body;
 
 
- try {
-
-  const existingUser = await User.findOne({
-    where: {
-      [Sequelize.Op.or]: [
-        { email },
-        { phoneNumber }
-      ]
-    }
-  });
-
-  if (existingUser) {
-    return res.status(400).json({ message: 'User with this email or phone number already exists' });
+  if (!email && !phoneNumber) {
+    return res.status(400).json({ message: "Either email or phone number is required" });
   }
-  const hashedpassword = await bcrypt.hash(password,10);
 
-  const newUser = await User.create({
-    firstName,
-    lastName,
-    phoneNumber,
-    email,
-    password: hashedpassword,
-    profilePicUrl
-  });
+  try {
+    const existingUser = await User.findOne({
+      where: {
+        [Sequelize.Op.or]: [
+          email && { email },   
+          phoneNumber && { phoneNumber } 
+        ].filter(Boolean) 
+      }
+    });
 
-  sendToken(newUser, 200, res);
-  
- } catch (error) {
-  errorLogger.error("An error occured", error);
-   return res.status(500).json({ message: 'Error registering user', error });
- }
+    if (existingUser) {
+      return res.status(400).json({ message: 'User with this email or phone number already exists' });
+    }
+
+    const hashedpassword = await bcrypt.hash(password, 10);
+
+    const newUser = await User.create({
+      userName,
+      phoneNumber,
+      email,
+      password: hashedpassword,
+      profilePicUrl
+    });
+
+    sendToken(newUser, 200, res);
+    
+  } catch (error) {
+    errorLogger.error("An error occurred", error);
+    return res.status(500).json({ message: 'Error registering user', error });
+  }
 };
+
 
 exports.loginUser = async (req, res) => {
   const { email, phoneNumber, password } = req.body;
 
+  if (!email && !phoneNumber) {
+    return res.status(400).json({ message: "Either email or phone number is required" });
+  }
+
   try {
-    // Find user by email or phone number
+    
     const user = await User.findOne({
       where: {
         [Sequelize.Op.or]: [
-          { email: email },
-          { phoneNumber: phoneNumber }
-        ]
+          email && {email},
+          phoneNumber && {phoneNumber} 
+        ].filter(Boolean)
       }
     });
 
-    // If user not found
+  
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
 
-    // Validate password
+ 
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) {
       return res.status(400).json({ message: "Invalid Password" });
     }
 
-    // Send JWT and user info
+ 
     sendToken(user, 200, res);
   } catch (error) {
     errorLogger.error("An error occurred during login:", error);

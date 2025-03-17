@@ -6,11 +6,7 @@ const { activityLogger, errorLogger } = require('./utils/logger');
 const authRoute = require('./routes/authRoute');
 const chatRoute = require('./routes/chatRoute');
 const itemRoute = require('./routes/itemRoute');
-
 const serviceRoute = require('./routes/serviceRoute');
-
-//const verificationRoute = require('./routes/verificationRoute');
-
 const reportRoute = require('./routes/reportRoute');
 const profileRoute = require("./routes/profileRoute");
 const { sequelize } = require('./config/db');
@@ -21,39 +17,37 @@ const { Chat } = require('./models/chatModel');
 
 dotenv.config({ path: './config/config.env' });
 
-const CORS_URL = process.env.CORS_URL || "http://localhost:3000";
+const CORS_URL = process.env.CORS_URL || "*"; // Allows all origins
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: CORS_URL,
-    methods: ["GET", "POST"],
+    origin: CORS_URL, 
+    methods: ["GET", "POST", "PUT", "DELETE"],
     credentials: true,
   },
 });
+
+// ✅ CORS Middleware for All Routes
+app.use(cors({
+  origin: CORS_URL,
+  methods: ["GET", "POST", "PUT", "DELETE"],
+  credentials: true,
+}));
 
 // Middleware
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(cookieParser());
 
-app.use((req, res, next) => {
-  res.header("Access-Control-Allow-Origin", CORS_URL);
-  res.header("Access-Control-Allow-Methods", "GET,PUT,POST,DELETE");
-  res.header("Access-Control-Allow-Headers", "Content-Type");
-  res.header("Access-Control-Allow-Credentials", true);
-  next();
-});
-
+// Routes
 app.use('/auth', authRoute);
-
 app.use('/item', itemRoute);
 app.use('/report', reportRoute);
 app.use('/chat', chatRoute);
-app.use('/service',serviceRoute);
-app.use('/profile',profileRoute);
-
+app.use('/service', serviceRoute);
+app.use('/profile', profileRoute);
 
 // Error Handling Middleware
 app.use((err, req, res, next) => {
@@ -61,18 +55,17 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: err.message });
 });
 
-
 // Start the server and database connection
 const PORT = process.env.PORT || 5000;
 
 server.listen(PORT, async () => {
   try {
     await sequelize.authenticate();
-    await sequelize.sync(); // Ensure that models are synchronized with the database
+    await sequelize.sync(); // Ensure models are synchronized
     activityLogger.info('Database connected and models synchronized.');
     console.log(`Server running on port ${PORT}`);
   } catch (error) {
-    errorLogger.error('Error connecting to the database or synchronizing models:', error);
-    console.error('Error connecting to the database or synchronizing models:', error);
-  }
+    errorLogger.error('Error connecting to the database:', error);
+    console.error('Error connecting to the database:', error);
+  } 
 });
