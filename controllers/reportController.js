@@ -2,6 +2,7 @@ const Report = require('../models/reportModel');
 const User = require('../models/userModel');
 const Item = require('../models/itemModel');
 const { errorLogger } = require("../utils/logger");
+const { Sequelize } = require('sequelize');
 
 exports.reportItem = async (req, res) => {
     try {
@@ -19,6 +20,21 @@ exports.reportItem = async (req, res) => {
        
         if (!item) {
             return res.status(404).json({ message: "Item not found" });
+        }
+
+        if(item.userId == userId){
+            return res.status(401).json({message:"Cannot report own item"});
+        }
+
+        const existingComplaint = await Report.findOne({
+            where: {
+              userId: userId,
+              itemId: itemId
+            }
+          });
+
+        if(existingComplaint){
+            return res.status(402).json({message:"Already reported this item once."})
         }
 
         const { complaint } = req.body;

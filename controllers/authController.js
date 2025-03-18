@@ -83,4 +83,29 @@ exports.loginUser = async (req, res) => {
   }
 };
 
+exports.validateUser = async(req,res) => {
+  const userId = req.user.id;
+  const user = await User.findByPk(userId);
+try {
+  
+  if(!user){
+    return res.status(400).json({message:"User not found"});
+  }
+  const verified = user.isVerified;
+  if(verified){
+    return res.status(403).json({message:"User is already verified"})
+  }
+
+  user.isVerified = true;
+  await user.save();
+  return res.status(200).json({message:"User is verified"});
+
+  
+} catch (error) {
+  errorLogger.error("An error occured",error);
+  return res.status(500).json({message:"Internal Server Error"});
+}
+
+}
+
 

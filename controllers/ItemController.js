@@ -45,7 +45,7 @@ exports.getItemDetails = async (req, res, next) => {
       const item = await Item.findByPk(itemId,{
         include:{
           model:User,
-          attributes:["email"]
+          attributes:["userName"]
         }
       });
 
