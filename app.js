@@ -17,7 +17,7 @@ const { Chat } = require('./models/chatModel');
 
 dotenv.config({ path: './config/config.env' });
 
-const CORS_URL = process.env.CORS_URL || "*"; // Allows all origins
+const CORS_URL = process.env.CORS_URL || "*"; 
 
 const app = express();
 const server = http.createServer(app);
@@ -29,19 +29,22 @@ const io = new Server(server, {
   },
 });
 
-// ✅ CORS Middleware for All Routes
+
 app.use(cors({
   origin: CORS_URL,
   methods: ["GET", "POST", "PUT", "DELETE"],
   credentials: true,
 }));
 
-// Middleware
+
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(cookieParser());
 
-// Routes
+
+app.use('/uploads', express.static('uploads'));
+
+
 app.use('/auth', authRoute);
 app.use('/item', itemRoute);
 app.use('/report', reportRoute);
@@ -49,19 +52,27 @@ app.use('/chat', chatRoute);
 app.use('/service', serviceRoute);
 app.use('/profile', profileRoute);
 
-// Error Handling Middleware
+
 app.use((err, req, res, next) => {
+  if (err instanceof multer.MulterError) {
+   
+    return res.status(400).json({ error: err.message });
+  } else if (err.message === "Only JPEG, JPG, and PNG images are allowed!") {
+   
+    return res.status(400).json({ error: err.message });
+  }
+ 
   errorLogger.error(err.stack);
-  res.status(500).json({ error: err.message });
+  res.status(500).json({ error: err.message || "Internal Server Error" });
 });
 
-// Start the server and database connection
+
 const PORT = process.env.PORT || 5000;
 
 server.listen(PORT, async () => {
   try {
     await sequelize.authenticate();
-    await sequelize.sync(); // Ensure models are synchronized
+    await sequelize.sync(); 
     activityLogger.info('Database connected and models synchronized.');
     console.log(`Server running on port ${PORT}`);
   } catch (error) {

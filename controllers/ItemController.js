@@ -12,13 +12,19 @@ exports.addItem = async (req, res) => {
       return res.status(403).json({ message: "Not Authorised to list items" });
     }
 
-    const { title, description, price, imageUrl, category } = req.body;
-  
+    const { title, description, price, category } = req.body;
+    const photos = req.files; 
+
+    if (!photos || photos.length === 0) {
+      return res.status(400).json({ message: "At least one photo is required" });
+    }
+
+    const imageUrl = `/uploads/${photos[0].filename}`; 
 
     const newItem = await Item.create({
       title,
       description,
-      price,
+      price: parseFloat(price),
       imageUrl,
       isAvailable: true,
       category,
@@ -29,166 +35,179 @@ exports.addItem = async (req, res) => {
       success: true,
       data: newItem
     });
-
   } catch (error) {
     errorLogger.error("Error adding item:", error);
     return res.status(500).json({ message: "Internal Server Error" });
   }
 };
 
+exports.updateItem = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const itemId = parseInt(req.params.itemId);
+    const item = await Item.findByPk(itemId);
 
-
-exports.getItemDetails = async (req, res, next) => {
-    try {
-      const itemId = parseInt(req.params['itemId']);
-
-      const item = await Item.findByPk(itemId,{
-        include:{
-          model:User,
-          attributes:["userName"]
-        }
-      });
-
-      if (!item) {
-        return next(new ErrorHandler('Item not found', 404));
-      }
-  
-      res.status(200).json({
-        success: true,
-        data: item
-      });
-    } catch (error) {
-      next(new ErrorHandler(error.message, 500));
+    if (!item) {
+      return res.status(404).json({ message: "Item not found" });
     }
+    if (item.userId !== userId) {
+      return res.status(403).json({ message: "Not authorized to update this item" });
+    }
+
+    const { title, description, price, category } = req.body;
+    const photos = req.files; 
+
+    item.title = title || item.title;
+    item.description = description || item.description;
+    item.price = price ? parseFloat(price) : item.price;
+    item.category = category || item.category;
+    if (photos && photos.length > 0) {
+      item.imageUrl = `/uploads/${photos[0].filename}`; 
+    }
+
+    await item.save();
+
+    res.status(200).json({
+      success: true,
+      data: item
+    });
+  } catch (error) {
+    errorLogger.error("Error updating item:", error);
+    return res.status(500).json({ message: "Internal Server Error" });
+  }
 };
 
-  exports.getAllItems = async (req, res, next) => {
-    try {
-      const items = await Item.findAll({
-        where: { isAvailable: true } 
-      });
-  
-      res.status(200).json({
-        success: true,
-        data: items
-      });
-    } catch (error) {
-      next(new ErrorHandler(error.message, 500));
-    }
-  };
+exports.getItemDetails = async (req, res, next) => {
+  try {
+    const itemId = parseInt(req.params['itemId']);
 
-  
+    const item = await Item.findByPk(itemId, {
+      include: {
+        model: User,
+        attributes: ["userName"]
+      }
+    });
+
+    if (!item) {
+      return next(new ErrorHandler('Item not found', 404));
+    }
+
+    res.status(200).json({
+      success: true,
+      data: item
+    });
+  } catch (error) {
+    next(new ErrorHandler(error.message, 500));
+  }
+};
+
+exports.getAllItems = async (req, res, next) => {
+  try {
+    const items = await Item.findAll({
+      where: { isAvailable: true }
+    });
+
+    res.status(200).json({
+      success: true,
+      data: items
+    });
+  } catch (error) {
+    next(new ErrorHandler(error.message, 500));
+  }
+};
+
 exports.updateItemStatus = async (req, res, next) => {
-  
+  try {
+    const itemId = parseInt(req.params['itemId']);
+    const item = await Item.findByPk(itemId);
 
-    try {
+    if (!item) {
+      return res.status(404).json({ message: "Item not found" });
+    }
 
-      
-      
-    
-      const itemId = parseInt(req.params['itemId'])
-  
-      const item = await Item.findByPk(itemId);
-  
-      if (!item) {
-        return res.status(404).json({message:"Item not found"});
-      }
-  
-     
-      
-  
-      item.isAvailable = !item.isAvailable;
-      await item.save();
-  
-      res.status(200).json({
-        success: true,
-        message: `Item status updated to ${item.isAvailable}`
-      });
-    } catch (error) {
-      errorLogger.error("Error:", error);
+    item.isAvailable = !item.isAvailable;
+    await item.save();
+
+    res.status(200).json({
+      success: true,
+      message: `Item status updated to ${item.isAvailable}`
+    });
+  } catch (error) {
+    errorLogger.error("Error:", error);
     return res.status(500).json({ message: "Internal Server Error" });
-    }
-  };
-  
-  
+  }
+};
+
 exports.deleteItem = async (req, res, next) => {
-    try {
-      const userId = req.user.id;
-      const itemId = parseInt(req.params['itemId'])
-      const item = await Item.findByPk(itemId);
-  
-      if (!item) {
-        return next(new ErrorHandler('Item not found', 404));
-      }
-  
-      if(item.userId!=userId){
-         res.status(401).json({message:"Not Authroised"});
-      }
-  
-      await item.destroy();
-  
-      res.status(200).json({
-        success: true,
-        message: 'Item deleted successfully'
-      });
-    } catch (error) {
-      next(new ErrorHandler(error.message, 500));
-    }
-  };
+  try {
+    const userId = req.user.id;
+    const itemId = parseInt(req.params['itemId']);
+    const item = await Item.findByPk(itemId);
 
-  exports.getItemById = async (req, res, next) => {
-    try {
-      const itemId = parseInt(req.params.itemId);
-      
-      // Fetch item with seller information
-      const item = await Item.findByPk(itemId);
-  
-      if (!item) {
-        return res.status(404).json({
-          success: false,
-          message: 'Item not found'
-        });
-      }
-  
-      // Return item in the format expected by the socket handler
-      // This matches the structure your socket code is expecting
-      res.status(200).json({
-        id: item.id,
-        title: item.title,
-        sellerId: item.userId, // Assuming userId is the seller's ID
-        userId: item.userId,   // Some implementations use this instead
-        price: item.price,
-        description: item.description,
-        // Include any other fields your socket handler might need
-        lastBuyerInteraction: item.lastBuyerInteraction || null
-      });
-    } catch (error) {
-      console.error('Error in getItemById:', error);
-      res.status(500).json({
+    if (!item) {
+      return next(new ErrorHandler('Item not found', 404));
+    }
+
+    if (item.userId != userId) {
+      res.status(401).json({ message: "Not Authorised" });
+    }
+
+    await item.destroy();
+
+    res.status(200).json({
+      success: true,
+      message: 'Item deleted successfully'
+    });
+  } catch (error) {
+    next(new ErrorHandler(error.message, 500));
+  }
+};
+
+exports.getItemById = async (req, res, next) => {
+  try {
+    const itemId = parseInt(req.params.itemId);
+    
+    const item = await Item.findByPk(itemId);
+
+    if (!item) {
+      return res.status(404).json({
         success: false,
-        message: 'Server error while retrieving item'
+        message: 'Item not found'
       });
     }
-  };
 
-  exports.getItemBuyers = async (req, res) => {
-    try {
-      const { itemId } = req.params;
-      
-      // Get all chat messages for this item
-      const chats = await Chat.findAll({
-        where: {
-          itemId: itemId
-        },
-        attributes: ['userId'],
-        group: ['userId'],
-        raw: true
-      });
-      
-      // The result will be an array of unique buyers
-      return res.status(200).json(chats);
-    } catch (error) {
-      console.error('Error fetching item buyers:', error);
-      return res.status(500).json({ error: 'Failed to fetch item buyers' });
-    }
-  };
+    res.status(200).json({
+      id: item.id,
+      title: item.title,
+      sellerId: item.userId,
+      userId: item.userId,
+      price: item.price,
+      description: item.description,
+      lastBuyerInteraction: item.lastBuyerInteraction || null
+    });
+  } catch (error) {
+    console.error('Error in getItemById:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error while retrieving item'
+    });
+  }
+};
+
+exports.getItemBuyers = async (req, res) => {
+  try {
+    const { itemId } = req.params;
+    
+    const chats = await Chat.findAll({
+      where: { itemId: itemId },
+      attributes: ['userId'],
+      group: ['userId'],
+      raw: true
+    });
+    
+    return res.status(200).json(chats);
+  } catch (error) {
+    console.error('Error fetching item buyers:', error);
+    return res.status(500).json({ error: 'Failed to fetch item buyers' });
+  }
+};

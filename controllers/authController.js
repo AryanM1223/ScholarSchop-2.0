@@ -109,3 +109,29 @@ try {
 }
 
 
+exports.fetchUser = async(req,res) =>{
+  const {userId} = req.params;
+
+try {
+  const existingUser = await User.findByPk(userId);
+  if(!existingUser){
+     return res.status(404).json({message:"User not found"});
+  }
+
+  const profile = {
+      userName:existingUser.userName,
+      email:existingUser.email,
+      phoneNumber:existingUser.phoneNumber,
+      profilePicUrl:existingUser.profilePicUrl,
+  }
+
+  return res.status(200).json({
+    sucess:true,
+    data:profile
+  })
+} catch (error) {
+  errorLogger.error("An error has occured",error)
+  return res.status(500).json({message:"Internal Server Error"});
+}
+  
+}
