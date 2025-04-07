@@ -1,3 +1,0 @@
-﻿<?xml version="1.0" encoding="utf-8"?><Error><Code>AuthenticationFailed</Code><Message>Server failed to authenticate the request. Make sure the value of Authorization header is formed correctly including the signature.
-RequestId:b00c0e29-801e-00eb-3b44-a479c3000000
-Time:2025-04-03T03:01:04.9499738Z</Message><AuthenticationErrorDetail>Signed expiry time [Thu, 03 Apr 2025 03:00:34 GMT] must be after signed start time [Thu, 03 Apr 2025 03:01:04 GMT]</AuthenticationErrorDetail></Error>
