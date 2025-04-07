@@ -5,39 +5,39 @@ const { errorLogger } = require("../utils/logger");
 
 exports.addItem = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const userId = req.user.id; 
     const user = await User.findByPk(userId);
 
     if (!user || !user.isVerified) {
-      return res.status(403).json({ message: "Not Authorised to list items" });
+      return res.status(403).json({ message: 'Not authorised to list items' });
     }
 
     const { title, description, price, category } = req.body;
-    const photos = req.files; 
 
-    if (!photos || photos.length === 0) {
-      return res.status(400).json({ message: "At least one photo is required" });
+   
+    if (!req.uploadedFiles || req.uploadedFiles.length === 0) {
+      return res.status(400).json({ message: 'At least one photo is required' });
     }
 
-    const imageUrl = `/uploads/${photos[0].filename}`; 
+    const imageUrls = req.uploadedFiles; 
 
     const newItem = await Item.create({
       title,
       description,
       price: parseFloat(price),
-      imageUrl,
+      imageUrls, 
       isAvailable: true,
       category,
-      userId
+      userId,
     });
 
     res.status(201).json({
       success: true,
-      data: newItem
+      data: newItem,
     });
   } catch (error) {
-    errorLogger.error("Error adding item:", error);
-    return res.status(500).json({ message: "Internal Server Error" });
+    errorLogger.error('Error adding item:', error);
+    return res.status(500).json({ message: 'Internal Server Error' });
   }
 };
 
