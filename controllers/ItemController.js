@@ -55,14 +55,15 @@ exports.updateItem = async (req, res) => {
     }
 
     const { title, description, price, category } = req.body;
-    const photos = req.files; 
 
     item.title = title || item.title;
     item.description = description || item.description;
     item.price = price ? parseFloat(price) : item.price;
     item.category = category || item.category;
-    if (photos && photos.length > 0) {
-      item.imageUrl = `/uploads/${photos[0].filename}`; 
+    
+   
+    if (req.uploadedFiles && req.uploadedFiles.length > 0) {
+      item.imageUrls = req.uploadedFiles; 
     }
 
     await item.save();
@@ -104,15 +105,48 @@ exports.getItemDetails = async (req, res, next) => {
 exports.getAllItems = async (req, res, next) => {
   try {
     const items = await Item.findAll({
-      where: { isAvailable: true }
+      where: { isAvailable: true },
+      raw: true  
+    });
+
+    const safeItems = items.map(item => {
+      let processedImageUrls = [];
+      
+      if (item.imageUrls) {
+        if (typeof item.imageUrls === 'string') {
+          if (item.imageUrls.trim().startsWith('[')) {
+            try {
+              processedImageUrls = JSON.parse(item.imageUrls);
+            } catch (e) {
+              processedImageUrls = [item.imageUrls];
+            }
+          } else {
+            processedImageUrls = [item.imageUrls];
+          }
+        } else if (Array.isArray(item.imageUrls)) {
+          processedImageUrls = item.imageUrls;
+        }
+      }
+
+      return {
+        id: item.id,
+        title: item.title,
+        description: item.description,
+        price: item.price,
+        category: item.category,
+        isAvailable: item.isAvailable,
+        userId: item.userId,
+        imageUrls: processedImageUrls,
+      };
     });
 
     res.status(200).json({
       success: true,
-      data: items
+      data: safeItems
     });
   } catch (error) {
-    next(new ErrorHandler(error.message, 500));
+    console.error("Error in getAllItems:", error);
+    next(new ErrorHandler("Error fetching items: " + error.message, 500));
   }
 };
 

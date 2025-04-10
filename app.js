@@ -59,14 +59,19 @@ app.use('/profile', profileRoute);
 
 
 app.use((err, req, res, next) => {
-  if (err instanceof fileUpload.LimitExceededError) { 
+
+  if (err && err.name === 'Error' && err.message && err.message.includes('limit')) { 
     return res.status(400).json({ error: 'File size exceeds 50MB limit' });
-  } else if (err.message === 'Only JPEG, JPG, and PNG images are allowed!') {
+  } else if (err && err.message === 'Only JPEG, JPG, and PNG images are allowed!') {
     return res.status(400).json({ error: err.message });
   }
 
   errorLogger.error(err.stack);
-  res.status(500).json({ error: err.message || 'Internal Server Error' });
+  
+  const statusCode = err.statusCode || 500;
+  res.status(statusCode).json({ 
+    error: err.message || 'Internal Server Error' 
+  });
 });
 
 const PORT = process.env.PORT || 5000;
