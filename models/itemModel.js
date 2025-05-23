@@ -28,8 +28,10 @@ const Item = sequelize.define('item', {
     type: DataTypes.FLOAT,
     allowNull: false,
   },
-  imageUrls: { 
-    type: DataTypes.TEXT, 
+
+  imageUrl: {
+    type: DataTypes.ARRAY(DataTypes.STRING),
+
     allowNull: false,
     get() { 
       const value = this.getDataValue('imageUrls');
