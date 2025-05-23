@@ -2,3 +2,4 @@ node_modules/
 logs/activity.log
 logs/error.log
 config/db.js
+uploads/

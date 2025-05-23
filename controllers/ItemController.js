@@ -5,38 +5,44 @@ const { errorLogger } = require("../utils/logger");
 
 exports.addItem = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const userId = req.user.id; 
     const user = await User.findByPk(userId);
 
     if (!user || !user.isVerified) {
-      return res.status(403).json({ message: "Not Authorised to list items" });
+      return res.status(403).json({ message: 'Not authorised to list items' });
     }
 
     const { title, description, price, category } = req.body;
+
     const photos = req.files ? req.files.map(file => file.path) : []; 
 
-    if (!photos || photos.length === 0) {
-      return res.status(400).json({ message: "At least one photo is required" });
+
+   
+    if (!req.uploadedFiles || req.uploadedFiles.length === 0) {
+      return res.status(400).json({ message: 'At least one photo is required' });
     }
+
 
 
     const newItem = await Item.create({
       title,
       description,
       price: parseFloat(price),
+
       imageUrl: photos,
+
       isAvailable: true,
       category,
-      userId
+      userId,
     });
 
     res.status(201).json({
       success: true,
-      data: newItem
+      data: newItem,
     });
   } catch (error) {
-    errorLogger.error("Error adding item:", error);
-    return res.status(500).json({ message: "Internal Server Error" });
+    errorLogger.error('Error adding item:', error);
+    return res.status(500).json({ message: 'Internal Server Error' });
   }
 };
 
@@ -54,14 +60,15 @@ exports.updateItem = async (req, res) => {
     }
 
     const { title, description, price, category } = req.body;
-    const photos = req.files; 
 
     item.title = title || item.title;
     item.description = description || item.description;
     item.price = price ? parseFloat(price) : item.price;
     item.category = category || item.category;
-    if (photos && photos.length > 0) {
-      item.imageUrl = `/uploads/${photos[0].filename}`; 
+    
+   
+    if (req.uploadedFiles && req.uploadedFiles.length > 0) {
+      item.imageUrls = req.uploadedFiles; 
     }
 
     await item.save();
@@ -103,15 +110,48 @@ exports.getItemDetails = async (req, res, next) => {
 exports.getAllItems = async (req, res, next) => {
   try {
     const items = await Item.findAll({
-      where: { isAvailable: true }
+      where: { isAvailable: true },
+      raw: true  
+    });
+
+    const safeItems = items.map(item => {
+      let processedImageUrls = [];
+      
+      if (item.imageUrls) {
+        if (typeof item.imageUrls === 'string') {
+          if (item.imageUrls.trim().startsWith('[')) {
+            try {
+              processedImageUrls = JSON.parse(item.imageUrls);
+            } catch (e) {
+              processedImageUrls = [item.imageUrls];
+            }
+          } else {
+            processedImageUrls = [item.imageUrls];
+          }
+        } else if (Array.isArray(item.imageUrls)) {
+          processedImageUrls = item.imageUrls;
+        }
+      }
+
+      return {
+        id: item.id,
+        title: item.title,
+        description: item.description,
+        price: item.price,
+        category: item.category,
+        isAvailable: item.isAvailable,
+        userId: item.userId,
+        imageUrls: processedImageUrls,
+      };
     });
 
     res.status(200).json({
       success: true,
-      data: items
+      data: safeItems
     });
   } catch (error) {
-    next(new ErrorHandler(error.message, 500));
+    console.error("Error in getAllItems:", error);
+    next(new ErrorHandler("Error fetching items: " + error.message, 500));
   }
 };
 

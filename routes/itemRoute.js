@@ -12,7 +12,7 @@ router.put("/update-item-status/:itemId",updateItemStatus);
 router.delete("/delete-item/:itemId",isAuthenticated,deleteItem);
 router.get('/:itemId', isAuthenticated, getItemById);
 router.get('/:itemId/buyers',isAuthenticated,getItemBuyers);
-router.put("/update-item/:itemId", multiFileUpload, updateItem);
+router.put("/update-item/:itemId",multiFileUpload, updateItem);
 
 
 module.exports = router;
