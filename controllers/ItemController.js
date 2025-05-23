@@ -13,19 +13,18 @@ exports.addItem = async (req, res) => {
     }
 
     const { title, description, price, category } = req.body;
-    const photos = req.files; 
+    const photos = req.files ? req.files.map(file => file.path) : []; 
 
     if (!photos || photos.length === 0) {
       return res.status(400).json({ message: "At least one photo is required" });
     }
 
-    const imageUrl = `/uploads/${photos[0].filename}`; 
 
     const newItem = await Item.create({
       title,
       description,
       price: parseFloat(price),
-      imageUrl,
+      imageUrl: photos,
       isAvailable: true,
       category,
       userId
