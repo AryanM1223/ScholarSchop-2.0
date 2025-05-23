@@ -53,19 +53,6 @@ app.use('/service', serviceRoute);
 app.use('/profile', profileRoute);
 
 
-app.use((err, req, res, next) => {
-  if (err instanceof multer.MulterError) {
-   
-    return res.status(400).json({ error: err.message });
-  } else if (err.message === "Only JPEG, JPG, and PNG images are allowed!") {
-   
-    return res.status(400).json({ error: err.message });
-  }
- 
-  errorLogger.error(err.stack);
-  res.status(500).json({ error: err.message || "Internal Server Error" });
-});
-
 
 const PORT = process.env.PORT || 5000;
 
