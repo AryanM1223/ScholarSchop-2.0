@@ -28,7 +28,7 @@ exports.getProfile = async(req,res) => {
                 {userId:userId}
        });
        return  res.status(200).json({
-            sucess:true,
+            success:true,
             data:{profile,items}
         });
 

@@ -3,3 +3,4 @@ logs/activity.log
 logs/error.log
 config/db.js
 uploads/
+config/config.env

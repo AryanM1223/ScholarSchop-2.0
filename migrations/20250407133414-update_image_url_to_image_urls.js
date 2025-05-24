@@ -2,11 +2,11 @@
 
 module.exports = {
   up: async (queryInterface, Sequelize) => {
-    // Step 1: Rename the column from imageurl (lowercase) to imageUrls
-    await queryInterface.renameColumn('items', 'imageurl', 'imageUrls');
+    // Step 1: Rename the column from imageurl (lowercase) to imageUrl
+    await queryInterface.renameColumn('items', 'imageurl', 'imageUrl');
 
     // Step 2: Change the column type to TEXT
-    await queryInterface.changeColumn('items', 'imageUrls', {
+    await queryInterface.changeColumn('items', 'imageUrl', {
       type: Sequelize.TEXT,
       allowNull: false,
     });
@@ -14,8 +14,8 @@ module.exports = {
     // Step 3: Update existing data (convert single imageurl to JSON array)
     await queryInterface.sequelize.query(`
       UPDATE items
-      SET "imageUrls" = '["' || "imageUrls" || '"]'
-      WHERE "imageUrls" IS NOT NULL;
+      SET "imageUrl" = '["' || "imageUrl" || '"]'
+      WHERE "imageUrl" IS NOT NULL;
     `);
   },
 
@@ -23,13 +23,13 @@ module.exports = {
     // Revert the changes in case of rollback
     await queryInterface.sequelize.query(`
       UPDATE items
-      SET "imageUrl" = (SELECT jsonb_array_elements_text("imageUrls"::json))
-      WHERE "imageUrls" IS NOT NULL;
+      SET "imageUrl" = (SELECT jsonb_array_elements_text("imageUrl"::json))
+      WHERE "imageUrl" IS NOT NULL;
     `);
-    await queryInterface.changeColumn('items', 'imageUrls', {
+    await queryInterface.changeColumn('items', 'imageUrl', {
       type: Sequelize.STRING(255),
       allowNull: false,
     });
-    await queryInterface.renameColumn('items', 'imageUrls', 'imageurl');
+    await queryInterface.renameColumn('items', 'imageUrl', 'imageurl');
   },
 };

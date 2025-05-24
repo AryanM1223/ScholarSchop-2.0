@@ -2,6 +2,8 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/userModel'); 
 const dotenv = require('dotenv');
 const ErrorHandler = require('../utils/errorHandler'); 
+console.log("hee");
+
 
 
 exports.isAuthenticated = async (req, res, next) => {

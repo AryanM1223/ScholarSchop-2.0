@@ -2,7 +2,7 @@ const express = require('express');
 const { Sequelize } = require('sequelize');
 const dotenv = require('dotenv');
 const cookieParser = require('cookie-parser');
-const fileUpload = require('express-fileupload'); 
+// const fileUpload = require('express-fileupload'); 
 const { activityLogger, errorLogger } = require('./utils/logger');
 const authRoute = require('./routes/authRoute');
 const chatRoute = require('./routes/chatRoute');
@@ -37,17 +37,13 @@ app.use(cors({
 }));
 
 
-app.use(fileUpload({
-  limits: { fileSize: 50 * 1024 * 1024 }, 
-  abortOnLimit: true, 
-}));
 
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(cookieParser());
 
 
-app.use('/uploads', express.static(__dirname + '/uploads'));
+
 
 
 app.use('/auth', authRoute);
