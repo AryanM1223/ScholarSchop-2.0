@@ -1,4 +1,4 @@
-# JEEVAN backend:
+# ScholarShop backend:
 
 ## Steps to run:
 
