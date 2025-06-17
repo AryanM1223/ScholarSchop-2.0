@@ -1,14 +1,14 @@
 const { Sequelize } = require('sequelize');
 
-// Create a Sequelize instance
+
 const sequelize = new Sequelize('HospitalDb', 'postgres', 'aryan', {
   host: 'localhost',
   port: 6000,
   dialect: 'postgres',
-  logging: false, // Set to true if you want to see SQL queries
+  logging: false, 
 });
 
-// Test the connection
+
 (async () => {
   try {
     await sequelize.authenticate();

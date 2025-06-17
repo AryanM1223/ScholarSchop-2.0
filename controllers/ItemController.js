@@ -1,5 +1,6 @@
 const User = require("../models/userModel");
 const Item = require("../models/itemModel");
+const Chat = require("../models/chatModel")
 const ErrorHandler = require('../utils/errorHandler');
 const { errorLogger } = require("../utils/logger");
 

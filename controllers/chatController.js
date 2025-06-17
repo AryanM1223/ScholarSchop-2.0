@@ -12,23 +12,23 @@ exports.sendMessage = async (req, res) => {
             return res.status(400).json({ message: "Room ID and message are required" });
         }
 
-        const [itemId, buyerId] = roomId.split("-"); // buyerId is actually senderId
+        const [itemId, buyerId] = roomId.split("-"); 
        
 
-        // Fix: Correct method to fetch item
+        
         const item = await Item.findByPk(itemId);
         if (!item) {
             return res.status(404).json({ message: "Item not found" });
         }
 
-        const receiverId = item.userId; // Seller's ID as receiver
+        const receiverId = item.userId; 
         
 
         const newMessage = await Chat.create({
             userId: senderId, 
             message: message,
             itemId: itemId,
-            recieverId: receiverId, // Fix: receiver should be the seller
+            recieverId: receiverId, 
             timestamp: new Date()
         });
 
@@ -45,13 +45,13 @@ exports.getRecentChats = async (req, res) => {
     try {
       const { itemId } = req.params;
       
-      // Get recent chat messages for this item
+     
       const chats = await Chat.findAll({
         where: {
           itemId: itemId
         },
         order: [['createdAt', 'DESC']],
-        limit: 10, // Get the 10 most recent messages
+        limit: 10, 
         raw: true
       });
       
