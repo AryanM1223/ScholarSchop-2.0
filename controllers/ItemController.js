@@ -243,3 +243,27 @@ exports.getItemBuyers = async (req, res) => {
     return res.status(500).json({ error: 'Failed to fetch item buyers' });
   }
 };
+
+
+exports.getItemsByCategory = async (req, res) => {
+  try {
+    const { category } = req.params;
+
+    if(!category){
+      return res.status(400).json({ error: 'Category parameter is required' });
+    }
+    const items = await Item.findAll({
+      where: {
+        category: category,
+        isAvailable: true
+      },
+      raw: true  
+    });
+    console.log(items);
+    return res.status(200).json(items);
+    
+  } catch (error) {
+    console.error('Error fetching items by category:', error);
+    return res.status(500).json({ error: 'Failed to fetch items by category' });
+  }
+}
