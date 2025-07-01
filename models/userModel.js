@@ -1,49 +1,33 @@
 const { sequelize } = require('../config/db');
 const { DataTypes } = require('sequelize');
-const jwt = require('jsonwebtoken'); 
+const jwt = require('jsonwebtoken');
 
-const User = sequelize.define('User', { 
-  id: {
-    type: DataTypes.INTEGER,
-    primaryKey: true,
-    autoIncrement: true,
-  },
-  userName:{
-    type:DataTypes.STRING(50),
-    allowNull:false,
-  },
-  phoneNumber:{
-    type:DataTypes.STRING(25),
-    allowNull:true
-  },
-  password: {
-    type: DataTypes.STRING(255),
-    allowNull: false,
-  },
-  email: {
-    type: DataTypes.STRING(100),
-    unique: true,
+const User = sequelize.define('User', {
+  userName: {
+    type: DataTypes.STRING,
     allowNull: true,
   },
-  profilePicUrl:{
-    type:DataTypes.STRING,
-    allowNull:true
+  email: {
+    type: DataTypes.STRING,
+    allowNull: false,
+    unique: true,
   },
-  isVerified:{
-    type:DataTypes.BOOLEAN,
-    defaultValue:true
+  googleId: {
+    type: DataTypes.STRING,
+    allowNull: false,
+    unique: true,
   },
-  createdAt: {
-    type: DataTypes.DATE,
-    defaultValue: DataTypes.NOW,
+  password: {
+    type: DataTypes.STRING,
+    allowNull: true,
   },
-  updatedAt: {
-    type: DataTypes.DATE,
-    defaultValue: DataTypes.NOW,
+  profilePicUrl: {
+    type: DataTypes.STRING,
+    allowNull: true,
   },
-  refreshToken: { 
-    type: DataTypes.STRING, 
-    allowNull: true 
+  isVerified: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false,
   },
 }, {
   timestamps: true,

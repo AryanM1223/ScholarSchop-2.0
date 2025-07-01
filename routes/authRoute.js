@@ -1,11 +1,33 @@
 const express = require('express');
+const passport = require('passport');
 const router = express.Router();
-const {loginUser,registerUser,validateUser} = require('../controllers/authController');
+const {loginUser,registerUser,validateUser,googleAuth,handleGoogleCallback} = require('../controllers/authController');
 const {isAuthenticated} = require("../middleware/auth")
 
 
 router.post("/register",registerUser);
 router.post("/login",loginUser);
 router.put("/validate",isAuthenticated,validateUser)
+
+
+router.get('/google', passport.authenticate('google', { scope: ['profile', 'email'] }));
+
+
+router.get('/google/callback', passport.authenticate('google', {
+  failureRedirect: '/auth/login',
+}), handleGoogleCallback);
+
+router.get('/profile', (req, res) => {
+  res.send('Welcome to your profile!');
+});
+
+// Add error handling middleware for debugging
+router.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(500).send('Something broke!');
+});
+
+// Log to confirm routes are initialized
+console.log('Auth routes initialized');
 
 module.exports = router;

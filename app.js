@@ -12,9 +12,13 @@ const reportRoute = require('./routes/reportRoute');
 const profileRoute = require('./routes/profileRoute');
 const { sequelize } = require('./config/db');
 const cors = require('cors');
+const passport = require('passport');
+const session = require('express-session');
+const { Strategy: GoogleStrategy } = require('passport-google-oauth20');
 const http = require('http');
 const { Server } = require('socket.io');
 const { Chat } = require('./models/chatModel');
+const { googleAuthCallback } = require('./controllers/authController');
 
 dotenv.config({ path: './config/config.env' });
 
@@ -42,8 +46,37 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(cookieParser());
 
+app.use(session({
+  secret: process.env.SESSION_SECRET || 'your-secret-key',
+  resave: false,
+  saveUninitialized: false,
+  cookie: { secure: false } 
+}));
 
 
+app.use(passport.initialize());
+app.use(passport.session());
+
+passport.use(new GoogleStrategy({
+  clientID: process.env.GOOGLE_CLIENT_ID,
+  clientSecret: process.env.GOOGLE_SECRET,
+  callbackURL: '/auth/google/callback',
+  scope: ['profile', 'email'], 
+}, async (accessToken, refreshToken, profile, done) => {
+  try {
+    const user = await googleAuthCallback(accessToken, refreshToken, profile);
+    done(null, user);
+  } catch (error) {
+    done(error, null);
+  }
+}));
+
+passport.serializeUser((user, done) => {
+  done(null, user);
+});
+passport.deserializeUser((user, done) => {
+  done(null, user);
+});
 
 
 app.use('/auth', authRoute);
@@ -60,11 +93,12 @@ const PORT = process.env.PORT || 5000;
 server.listen(PORT, async () => {
   try {
     await sequelize.authenticate();
-    await sequelize.sync();
+    await sequelize.sync({ alter: true }); // Ensure models are synchronized properly
     activityLogger.info('Database connected and models synchronized.');
     console.log(`Server running on port ${PORT}`);
   } catch (error) {
-    errorLogger.error('Error connecting to the database:', error);
-    console.error('Error connecting to the database:', error);
+    errorLogger.error(`Error connecting to the database: ${error.message}`);
+    console.error(`Error connecting to the database: ${error.message}`);
+    process.exit(1); // Exit the process if the database connection fails
   }
 });

@@ -54,7 +54,6 @@ exports.loginUser = async (req, res) => {
   }
 
   try {
-    
     const user = await User.findOne({
       where: {
         [Sequelize.Op.or]: [
@@ -64,18 +63,23 @@ exports.loginUser = async (req, res) => {
       }
     });
 
-  
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
 
- 
+    
+    if (!user.password && user.googleId) {
+      return res.status(400).json({ 
+        message: "Please login with Google", 
+        loginMethod: "google" 
+      });
+    }
+
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) {
       return res.status(400).json({ message: "Invalid Password" });
     }
 
- 
     sendToken(user, 200, res);
   } catch (error) {
     errorLogger.error("An error occurred during login:", error);
@@ -135,3 +139,69 @@ try {
 }
   
 }
+
+
+
+exports.googleAuth = async (req, res) => {
+  try {
+    const { id, emails, displayName, photos } = req.user;
+
+    const email = emails && emails[0] ? emails[0].value : null;
+    const profilePicUrl = photos && photos[0] ? photos[0].value : null;
+
+    if (!email) {
+      return res.status(400).json({ message: "Email not provided by Google" });
+    }
+
+    let user = await User.findOne({ where: { email } });
+
+    if (user) {
+      sendToken(user, 200, res);
+    } else {
+      user = await User.create({
+        userName: displayName || `User_${Date.now()}`, // Use userName consistently
+        email: email,
+        googleId: id,
+        profilePicUrl: profilePicUrl,
+        isVerified: true,
+      });
+
+      sendToken(user, 201, res);
+    }
+
+    activityLogger.info(`Google OAuth login successful for user: ${email}`);
+  } catch (error) {
+    errorLogger.error("Google OAuth error:", error);
+    return res.status(500).json({ message: 'Google authentication failed', error });
+  }
+};
+
+exports.googleAuthCallback = async (accessToken, refreshToken, profile) => {
+  try {
+    const [user, created] = await User.findOrCreate({
+      where: { googleId: profile.id },
+      defaults: {
+        userName: profile.displayName || `User_${Date.now()}`, // Use userName consistently
+        email: profile.emails[0].value,
+      },
+    });
+    return user;
+  } catch (error) {
+    throw new Error(`Error during Google authentication: ${error.message}`);
+  }
+};
+
+exports.handleGoogleCallback = async (req, res) => {
+  try {
+    const user = req.user; // Assuming `req.user` contains authenticated user data
+    if (user) {
+      const { sendToken } = require('../utils/jwtToken'); // Import sendToken utility
+      sendToken(user, 200, res); // Send token and user data
+    } else {
+      res.status(400).json({ error: 'User authentication failed' });
+    }
+  } catch (error) {
+    errorLogger.error("Error during Google callback:", error);
+    res.status(500).json({ message: 'Something broke!', error });
+  }
+};
