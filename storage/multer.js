@@ -13,4 +13,16 @@ const storage = new CloudinaryStorage({
 
 const parser = multer({storage: storage});
 
+const profileStorage = new CloudinaryStorage({
+    cloudinary: cloudinary,
+    params:{
+        folder: "ScholarShop/profiles",
+        allowed_formats: ['jpg', 'jpeg', 'png'],
+        transformation: [{ width: 300, height: 300, crop: 'fill', gravity: 'face' }],
+    }
+})
+
+const profileParser = multer({storage: profileStorage});
+
 module.exports = parser;
+module.exports.profileParser = profileParser;
