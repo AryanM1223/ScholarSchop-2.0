@@ -130,7 +130,7 @@ try {
   }
 
   return res.status(200).json({
-    sucess:true,
+    success:true,
     data:profile
   })
 } catch (error) {
@@ -193,15 +193,37 @@ exports.googleAuthCallback = async (accessToken, refreshToken, profile) => {
 
 exports.handleGoogleCallback = async (req, res) => {
   try {
-    const user = req.user; // Assuming `req.user` contains authenticated user data
+    const user = req.user;
     if (user) {
-      const { sendToken } = require('../utils/jwtToken'); // Import sendToken utility
-      sendToken(user, 200, res); // Send token and user data
+      // Generate tokens manually for redirect
+      const accessToken = user.getJWTToken(process.env.JWT_EXPIRY, process.env.JWT_SECRET);
+      const refreshToken = user.getJWTToken(process.env.REFRESH_EXPIRY, process.env.REFRESH_SECRET);
+      
+      // Update user with refresh token
+      await User.update(
+        { refreshToken }, 
+        { where: { id: user.id } } 
+      );
+
+      // Set cookie for refresh token
+      const cookieExpiryDays = parseInt(process.env.COOKIE_EXPIRY, 10);
+      const options = {
+        expires: new Date(Date.now() + cookieExpiryDays * 24 * 60 * 60 * 1000),
+        httpOnly: true,
+      };
+      
+      res.cookie('refreshToken', refreshToken, options);
+      
+      // Redirect to frontend with access token
+      const frontendURL = process.env.FRONTEND_URL || 'http://localhost:5173';
+      res.redirect(`${frontendURL}/auth/success?token=${accessToken}`);
     } else {
-      res.status(400).json({ error: 'User authentication failed' });
+      const frontendURL = process.env.FRONTEND_URL || 'http://localhost:5173';
+      res.redirect(`${frontendURL}/login?error=authentication_failed`);
     }
   } catch (error) {
     errorLogger.error("Error during Google callback:", error);
-    res.status(500).json({ message: 'Something broke!', error });
+    const frontendURL = process.env.FRONTEND_URL || 'http://localhost:5173';
+    res.redirect(`${frontendURL}/login?error=server_error`);
   }
 };

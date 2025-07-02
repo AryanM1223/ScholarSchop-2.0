@@ -1,13 +1,14 @@
 const express = require('express');
 const passport = require('passport');
 const router = express.Router();
-const {loginUser,registerUser,validateUser,googleAuth,handleGoogleCallback} = require('../controllers/authController');
+const {loginUser,registerUser,validateUser,googleAuth,handleGoogleCallback,fetchUser} = require('../controllers/authController');
 const {isAuthenticated} = require("../middleware/auth")
 
 
 router.post("/register",registerUser);
 router.post("/login",loginUser);
-router.put("/validate",isAuthenticated,validateUser)
+router.put("/validate",isAuthenticated,validateUser);
+router.get("/user/:userId",fetchUser); 
 
 
 router.get('/google', passport.authenticate('google', { scope: ['profile', 'email'] }));
