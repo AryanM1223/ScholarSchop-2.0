@@ -1,32 +1,88 @@
-# ScholarShop backend:
+# ScholarShop 2.0 - Marketplace Backend
 
-## Steps to run:
+A robust backend service for a peer-to-peer marketplace platform, enabling users to buy, sell, and trade items with integrated real-time chat.
 
-1. Open **CMD/Powershell** in Root Directory.
-2. Make sure to get the config.env file from the drive link provided in the group description on the WhatsApp group and paste it in config folder.
-3. Run command **`npm install`**
-4. Run command **`npm run dev`**
-5. The backend service will be live at http://localhost:6000
+## 📖 Overview
 
-## Steps for setting up Git on your system:
+ScholarShop 2.0 is a modern Node.js backend application powering a feature-rich marketplace. It exposes RESTful APIs for user authentication, item management, real-time chat, reporting, and profile management.
 
-1. Install Git bash on your system.
-2. open cmd on your system and type the following:
-    1. `git config --global user.name "Your Name"`
-    2. `git config --global user.email "youremail@example.com"`
-    ***Make Sure that the email you use is the same one you have on your GitHub account***
+## ✨ Features
 
-## Steps to commit your code on any repo:
-1. Save all your changes using `Ctrl + S`.
-2. Open terminal and type `git checkout -b "branchName"`(NO WHITE SPACES).
-3. Type `git add .` if you want to push all your changes 
-                        OR
-    Type `git add 'name'`(replace name with the file or folder you changed like patientController etc.)
-4. Type `git commit -m "Yur commit message about what changes you did"`.
-5. Type `git push` and press enter and it will give you an error.
-6. In the error you will see something like *git remote add origin https://github.com/username/repository.git*
-7. Copy Paste and press Enter.
-8. Then go to the repository on GitHub and create a PR.
+- **User Authentication**: Secure JWT-based authentication with Google OAuth integration
+- **Item Management**: Create, update, delete, and browse marketplace items
+- **Real-time Chat**: WebSocket-powered messaging between buyers and sellers
+- **Reporting System**: Users can report inappropriate items or behavior
+- **Profile Management**: User profiles with verification
+- **Service Listings**: Support for additional service offerings
+- **Image Upload**: Multiple image uploads for items via Cloudinary
+- **Category-based Search**: Filter and search items by categories
+
+## 🚀 Getting Started
+
+### Prerequisites
+
+- Node.js (v14.x or higher)
+- npm or yarn
+- PostgreSQL database
+- Cloudinary account (for image uploads)
+
+### Installation
+
+1. **Clone the repository:**
+    ```bash
+    git clone https://github.com/AryanM1223/ScholarShop-2.0.git
+    cd ScholarShop-2.0
+    ```
+
+2. **Install dependencies:**
+    ```bash
+    npm install
+    # or
+    yarn install
+    ```
+
+3. **Set up environment variables:**
+    ```bash
+    cp .env.example .env
+    # Edit .env with your configuration
+    ```
+
+4. **Start the development server:**
+    ```bash
+    npm run dev
+    # or
+    yarn dev
+    ```
+
+## 🏗️ Project Structure
+
+```
+ScholarShop-2.0/
+├── public/           # Static assets
+├── src/              # Source code
+│   ├── controllers/  # API controllers
+│   ├── models/       # Database models
+│   ├── routes/       # API routes
+│   ├── utils/        # Utility functions
+│   ├── middlewares/  # Express middlewares
+│   └── config/       # Configuration files
+├── docs/             # Documentation
+├── tests/            # Test files
+└── package.json      # Project dependencies
+```
+
+## 🔧 Technologies Used
+
+- **Backend**: Node.js, Express.js
+- **Database**: PostgreSQL
+- **Authentication**: JWT, OAuth
+- **Image Upload**: Cloudinary
+- **Real-time Communication**: WebSocket
+- **Deployment**: Heroku/AWS
+
+## 📞 Contact
+
+- GitHub: [@AryanM1223](https://github.com/AryanM1223)
+- Project Link: [https://github.com/AryanM1223/ScholarShop-2.0](https://github.com/AryanM1223/ScholarShop-2.0)
 
 
-NOTE: Please configure prettier on your VScode for JS project.

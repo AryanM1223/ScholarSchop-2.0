@@ -43,26 +43,47 @@ exports.addItem = async (req, res) => {
 
 exports.updateItem = async (req, res) => {
   try {
+    console.log("Update item request received:", req.params.itemId);
+    console.log("Request body:", req.body);
+    console.log("Files uploaded:", req.files ? req.files.length : 0);
+
     const userId = req.user.id;
     const itemId = parseInt(req.params.itemId);
+    
+    if (isNaN(itemId)) {
+      return res.status(400).json({ message: "Invalid item ID" });
+    }
+
     const item = await Item.findByPk(itemId);
 
     if (!item) {
       return res.status(404).json({ message: "Item not found" });
     }
+    
     if (item.userId !== userId) {
       return res.status(403).json({ message: "Not authorized to update this item" });
     }
 
-    const { title, description, price, category } = req.body;
+    const { title, description, price, category, replaceImages } = req.body;
 
-    item.title = title || item.title;
-    item.description = description || item.description;
-    item.price = price ? parseFloat(price) : item.price;
-    item.category = category || item.category;
+ 
+    if (title !== undefined) item.title = title;
+    if (description !== undefined) item.description = description;
+    if (price !== undefined) item.price = parseFloat(price);
+    if (category !== undefined) item.category = category;
     
-   
-   
+    if (req.files && req.files.length > 0) {
+      const newPhotos = req.files.map(file => file.path);
+      
+      if (replaceImages === 'true' || replaceImages === true) {
+        item.imageUrl = newPhotos;
+        console.log("Replaced images:", newPhotos);
+      } else {
+        const existingImages = item.imageUrl || [];
+        item.imageUrl = [...existingImages, ...newPhotos];
+        console.log("Added new images to existing:", item.imageUrl);
+      }
+    }
 
     await item.save();
 
@@ -71,8 +92,12 @@ exports.updateItem = async (req, res) => {
       data: item
     });
   } catch (error) {
+    console.error("Error updating item:", error);
     errorLogger.error("Error updating item:", error);
-    return res.status(500).json({ message: "Internal Server Error" });
+    return res.status(500).json({ 
+      message: "Internal Server Error",
+      error: error.message 
+    });
   }
 };
 
