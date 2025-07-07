@@ -7,24 +7,24 @@ Welcome to the ScholarShop 2.0 API documentation. This guide provides a comprehe
 ## API Endpoints
 
 ### Products
-- `GET /api/products` - Retrieve a list of products.
-- `GET /api/products/:id` - Retrieve details of a specific product.
-- `POST /api/products` - Create a new product.
-- `PUT /api/products/:id` - Update an existing product.
-- `DELETE /api/products/:id` - Delete a product.
+- `GET /products` - Retrieve a list of products.
+- `GET /products/:id` - Retrieve details of a specific product.
+- `POST /products` - Create a new product.
+- `PUT /products/:id` - Update an existing product.
+- `DELETE /products/:id` - Delete a product.
 
 ### Authentication
-- `POST /api/auth/login` - User login.
-- `POST /api/auth/register` - User registration.
+- `POST /auth/login` - User login.
+- `POST /auth/register` - User registration.
 
 ### Users
-- `GET /api/users/:id` - Retrieve user profile.
-- `PUT /api/users/:id` - Update user profile.
+- `GET /users/:id` - Retrieve user profile.
+- `PUT /users/:id` - Update user profile.
 
 ### Orders
-- `GET /api/orders` - Retrieve a list of orders.
-- `GET /api/orders/:id` - Retrieve details of a specific order.
-- `POST /api/orders` - Create a new order.
-- `PUT /api/orders/:id` - Update an order.
-- `DELETE /api/orders/:id` - Delete an order.
+- `GET /orders` - Retrieve a list of orders.
+- `GET /orders/:id` - Retrieve details of a specific order.
+- `POST /orders` - Create a new order.
+- `PUT /orders/:id` - Update an order.
+- `DELETE /orders/:id` - Delete an order.
 
