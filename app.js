@@ -12,6 +12,7 @@ const reportRoute = require('./routes/reportRoute');
 const profileRoute = require('./routes/profileRoute');
 const { sequelize } = require('./config/db');
 const cors = require('cors');
+const adminRoute = require('./routes/adminRoute');
 const passport = require('passport');
 const session = require('express-session');
 const { Strategy: GoogleStrategy } = require('passport-google-oauth20');
@@ -85,7 +86,7 @@ app.use('/report', reportRoute);
 app.use('/chat', chatRoute);
 app.use('/service', serviceRoute);
 app.use('/profile', profileRoute);
-
+app.use('/admin',adminRoute);
 
 
 const PORT = process.env.PORT || 5000;
