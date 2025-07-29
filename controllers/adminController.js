@@ -10,13 +10,13 @@ const SystemSettings = require('../models/systemSettingsModel');
 //const AuditLog = require('../models/auditLogModel'); 
 
 // Helper function to get a specific setting
-const getSetting = async (key, defaultValue) => {
+const getSetting = async (settingName, defaultValue) => {
   try {
-    const setting = await SystemSettings.findByPk(key);
-    return setting ? setting.value : defaultValue;
+      const setting = await SystemSettings.findOne({ where: { name: settingName } });
+      return setting ? JSON.parse(setting.value) : defaultValue;
   } catch (error) {
-    errorLogger.error(`Error fetching setting ${key}:`, error);
-    return defaultValue;
+      errorLogger.error(`Error fetching setting ${settingName}:`, error);
+      return defaultValue;
   }
 };
 
@@ -471,176 +471,220 @@ exports.getItemAnalytics = async (req, res) => {
   }
 };
 
-// Report Management APIs
+
+
 exports.getAllReports = async (req, res) => {
   try {
-    const { page = 1, limit = 10, sortBy = 'createdAt', order = 'DESC' } = req.query;
-    const offset = (page - 1) * limit;
+      const { page = 1, limit = 10, sortBy = 'createdAt', order = 'DESC', status = 'all' } = req.query;
+      const offset = (parseInt(page) - 1) * parseInt(limit);
 
-    activityLogger.info(`Admin ${req.admin.username} requesting reports list - Page: ${page}`);
+      activityLogger.info(`Admin ${req.admin.username} requesting reports list - Page: ${page}, Status: ${status}`);
 
-    // Get report review deadline setting
-    const reviewDeadlineHours = await getSetting('reportReviewDeadline', 48);
-    const deadlineDate = new Date(Date.now() - reviewDeadlineHours * 60 * 60 * 1000);
+      const reviewDeadlineHours = await getSetting('reportReviewDeadline', 48);
+      const deadlineDate = new Date(Date.now() - reviewDeadlineHours * 60 * 60 * 1000);
 
-    const { count, rows: reports } = await Report.findAndCountAll({
-      limit: parseInt(limit),
-      offset: parseInt(offset),
-      include: [
-        {
-          model: User,
-          attributes: ['id', 'userName', 'email']
-        },
-        {
-          model: Item,
-          attributes: ['id', 'title', 'category', 'isAvailable'],
-          include: [{
-            model: User,
-            as: 'Owner',
-            attributes: ['id', 'userName']
-          }]
-        }
-      ],
-      order: [[sortBy, order]]
-    });
-
-    // Add deadline status to each report
-    const reportsWithDeadline = reports.map(report => ({
-      ...report.toJSON(),
-      isPastDeadline: report.createdAt < deadlineDate && !report.resolvedAt,
-      hoursRemaining: report.resolvedAt ? null : Math.max(0, Math.floor((deadlineDate - report.createdAt) / (1000 * 60 * 60)))
-    }));
-
-    activityLogger.info(`Admin ${req.admin.username} fetched ${reports.length} reports out of ${count} total`);
-
-    res.status(200).json({
-      success: true,
-      reports: reportsWithDeadline,
-      pagination: {
-        currentPage: parseInt(page),
-        totalPages: Math.ceil(count / limit),
-        totalReports: count,
-        hasNext: offset + reports.length < count,
-        hasPrev: page > 1
-      },
-      deadlineInfo: {
-        reviewDeadlineHours,
-        deadlineDate
+      const whereClause = {};
+      if (status && status !== 'all') {
+          whereClause.status = status;
       }
-    });
+
+      const { count, rows: reports } = await Report.findAndCountAll({
+          where: whereClause,
+          limit: parseInt(limit),
+          offset: parseInt(offset),
+          include: [
+              {
+                  model: User,
+                  as: 'reporter', // This alias is for Report.userId, it's correct
+                  attributes: ['id', 'userName', 'email']
+              },
+              {
+                  model: Item,
+                  attributes: ['id', 'title', 'category', 'isAvailable'],
+                  include: [{
+                      model: User,
+                      // REMOVE 'as: 'Owner',' from here
+                      attributes: ['id', 'userName']
+                  }]
+              },
+              {
+                  model: Report.associations.resolver.target,
+                  as: 'resolver', // This alias is for Report.resolvedBy, it's correct
+                  attributes: ['id', 'username'],
+                  required: false
+              }
+          ],
+          order: [[sortBy, order]]
+      });
+
+      const reportsWithDeadline = reports.map(report => {
+          const isPastDeadline = report.status === 'pending' && report.createdAt < deadlineDate;
+          const hoursRemaining = report.resolvedAt ? null : Math.max(0, Math.floor((new Date(report.createdAt).getTime() + reviewDeadlineHours * 60 * 60 * 1000 - Date.now()) / (1000 * 60 * 60)));
+
+          return {
+              ...report.toJSON(),
+              isPastDeadline,
+              hoursRemaining
+          };
+      });
+
+      activityLogger.info(`Admin ${req.admin.username} fetched ${reports.length} reports out of ${count} total`);
+
+      res.status(200).json({
+          success: true,
+          reports: reportsWithDeadline,
+          pagination: {
+              currentPage: parseInt(page),
+              totalPages: Math.ceil(count / parseInt(limit)),
+              totalReports: count,
+              hasNext: offset + reports.length < count,
+              hasPrev: parseInt(page) > 1
+          },
+          deadlineInfo: {
+              reviewDeadlineHours,
+              deadlineDate
+          }
+      });
   } catch (error) {
-    errorLogger.error(`Error fetching reports for admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error fetching reports', error: error.message });
+      errorLogger.error(`Error fetching reports for admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error fetching reports', error: error.message });
   }
 };
 
 exports.getReportById = async (req, res) => {
   try {
-    const { id } = req.params;
+      const { id } = req.params;
 
-    activityLogger.info(`Admin ${req.admin.username} requesting report ID: ${id}`);
+      activityLogger.info(`Admin ${req.admin.username} requesting report ID: ${id}`);
 
-    const report = await Report.findByPk(id, {
-      include: [
-        {
-          model: User,
-          attributes: ['id', 'userName', 'email', 'isVerified']
-        },
-        {
-          model: Item,
-          attributes: ['id', 'title', 'description', 'category', 'isAvailable'],
-          include: [{
-            model: User,
-            as: 'Owner',
-            attributes: ['id', 'userName', 'email']
-          }]
-        }
-      ]
-    });
+      const report = await Report.findByPk(id, {
+          include: [
+              {
+                  model: User,
+                  as: 'reporter', 
+                  attributes: ['id', 'userName', 'email', 'isVerified']
+              },
+              {
+                  model: Item,
+                  attributes: ['id', 'title', 'description', 'category', 'isAvailable'],
+                  include: [{
+                      model: User,
+                      attributes: ['id', 'userName', 'email']
+                  }]
+              },
+              {
+                  model: Report.associations.resolver.target,
+                  as: 'resolver', 
+                  attributes: ['id', 'username'],
+                  required: false
+              }
+          ]
+      });
 
-    if (!report) {
-      return res.status(404).json({ message: 'Report not found' });
-    }
+      if (!report) {
+          return res.status(404).json({ message: 'Report not found' });
+      }
 
-    activityLogger.info(`Admin ${req.admin.username} viewed report ${id}`);
+      activityLogger.info(`Admin ${req.admin.username} viewed report ${id}`);
 
-    res.status(200).json({
-      success: true,
-      report
-    });
+      res.status(200).json({
+          success: true,
+          report
+      });
   } catch (error) {
-    errorLogger.error(`Error fetching report ${req.params.id} for admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error fetching report', error: error.message });
+      errorLogger.error(`Error fetching report ${req.params.id} for admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error fetching report', error: error.message });
   }
 };
 
 exports.resolveReport = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { action, notes } = req.body;
+      const { id } = req.params;
+      const { action, notes } = req.body;
 
-    activityLogger.info(`Admin ${req.admin.username} resolving report ${id} with action: ${action}`);
+      if (!req.admin || !req.admin.id) {
+          return res.status(401).json({ message: 'Unauthorized: Admin ID not found in request.' });
+      }
 
-    const report = await Report.findByPk(id);
-    if (!report) {
-      return res.status(404).json({ message: 'Report not found' });
-    }
+      activityLogger.info(`Admin ${req.admin.username} resolving report ${id} with action: ${action}`);
 
-    await report.update({
-      resolvedBy: req.admin.id,
-      resolvedAt: new Date(),
-      adminNotes: notes,
-      action: action
-    });
+      const report = await Report.findByPk(id, {
+          
+          include: [{ model: Item, attributes: ['id', 'userId'] }] // Simplified Item attributes
+      });
+      if (!report) {
+          return res.status(404).json({ message: 'Report not found' });
+      }
 
-    // If action is to ban item, update the item
-    if (action === 'ban_item') {
-      await Item.update(
-        { isAvailable: false, adminNotes: notes },
-        { where: { id: report.itemId } }
-      );
-    }
+      if (report.status !== 'pending') {
+          return res.status(400).json({ message: `Report already ${report.status}.` });
+      }
 
-    activityLogger.info(`Admin ${req.admin.username} resolved report ${id} with action: ${action}`);
+      await report.update({
+          status: 'resolved',
+          resolvedBy: req.admin.id,
+          resolvedAt: new Date(),
+          adminNotes: notes,
+          action: action || 'none'
+      });
 
-    res.status(200).json({
-      success: true,
-      message: 'Report resolved successfully',
-      report
-    });
+      if (action === 'item_banned') {
+          await Item.update(
+              { isAvailable: false }, // No adminNotes on Item as per your request
+              { where: { id: report.itemId } }
+          );
+      }
+
+      activityLogger.info(`Admin ${req.admin.username} resolved report ${id} with action: ${action}`);
+
+      res.status(200).json({
+          success: true,
+          message: 'Report resolved successfully',
+          report
+      });
   } catch (error) {
-    errorLogger.error(`Error resolving report ${req.params.id} by admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error resolving report', error: error.message });
+      errorLogger.error(`Error resolving report ${req.params.id} by admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error resolving report', error: error.message });
   }
 };
 
 exports.dismissReport = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { notes } = req.body;
+      const { id } = req.params;
+      const { notes } = req.body;
 
-    activityLogger.info(`Admin ${req.admin.username} dismissing report ${id}`);
+      if (!req.admin || !req.admin.id) {
+          return res.status(401).json({ message: 'Unauthorized: Admin ID not found in request.' });
+      }
 
-    const report = await Report.findByPk(id);
-    if (!report) {
-      return res.status(404).json({ message: 'Report not found' });
-    }
+      activityLogger.info(`Admin ${req.admin.username} dismissing report ${id}`);
 
-    await report.update({
-      resolvedBy: req.admin.id,
-      resolvedAt: new Date(),
-      adminNotes: notes
-    });
+      const report = await Report.findByPk(id); // No need for Item include here if not using Item data
+      if (!report) {
+          return res.status(404).json({ message: 'Report not found' });
+      }
 
-    activityLogger.info(`Admin ${req.admin.username} dismissed report ${id}`);
+      if (report.status !== 'pending') {
+          return res.status(400).json({ message: `Report already ${report.status}.` });
+      }
 
-    res.status(200).json({
-      success: true,
-      message: 'Report dismissed successfully'
-    });
+      await report.update({
+          status: 'dismissed',
+          resolvedBy: req.admin.id,
+          resolvedAt: new Date(),
+          adminNotes: notes,
+          action: 'none'
+      });
+
+      activityLogger.info(`Admin ${req.admin.username} dismissed report ${id}`);
+
+      res.status(200).json({
+          success: true,
+          message: 'Report dismissed successfully'
+      });
   } catch (error) {
-    errorLogger.error(`Error dismissing report ${req.params.id} by admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error dismissing report', error: error.message });
+      errorLogger.error(`Error dismissing report ${req.params.id} by admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error dismissing report', error: error.message });
   }
 };
 
