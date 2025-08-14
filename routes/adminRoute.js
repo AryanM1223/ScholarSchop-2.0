@@ -34,7 +34,7 @@ const {
   markNotificationRead,
   bulkDeleteItems,
   bulkVerifyUsers,
-  //getAuditLogs,
+  getAuditLogs,
   getMaintenancePage
 } = require('../controllers/adminController');
 const {
@@ -138,7 +138,7 @@ router.delete('/admins/:id', isAdminAuthenticated, isSuperAdmin, deleteAdmin);
 // System Settings APIs (Super Admin Only)
 router.get('/settings', isAdminAuthenticated, isSuperAdmin, getSystemSettings);
 router.put('/settings', isAdminAuthenticated, isSuperAdmin, updateSystemSettings);
-/*
+
 
 
 
@@ -156,7 +156,7 @@ router.get('/audit-logs', isAdminAuthenticated, isSuperAdmin, getAuditLogs);
 
 
 
-*/
+
 // Error handling middleware
 router.use((err, req, res, next) => {
   console.error('Admin route error:', err.stack);
