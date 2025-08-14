@@ -12,6 +12,11 @@ const User = sequelize.define('User', {
     allowNull: false,
     unique: true,
   },
+  phoneNumber: { 
+    type: DataTypes.STRING, 
+    allowNull: true,
+    unique: true
+  },
   googleId: {
     type: DataTypes.STRING,
     allowNull: true,
