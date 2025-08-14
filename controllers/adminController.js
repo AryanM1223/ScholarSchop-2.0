@@ -1,168 +1,209 @@
+// ScholarSchop-2.0/controllers/adminController.js
+
 const Admin = require('../models/adminModel');
 const sendAdminToken = require('../utils/adminJwtToken');
 const bcrypt = require('bcrypt');
 const { Sequelize, Op } = require('sequelize');
-const { errorLogger, activityLogger } = require('../utils/logger');
 const User = require('../models/userModel');
 const Item = require('../models/itemModel');
 const Report = require('../models/reportModel');
+const fs = require('fs').promises;
+const readline = require('readline');
+const AuditLog = require('../models/auditLogModel'); // Make sure this model is correctly set up and migrated
+const { activityLogger, errorLogger, logAuditAction } = require('../utils/logger') // Import logAuditAction
+const path = require('path');
+// const { format } = require('date-fns'); // Only needed if directly formatting dates here, not for DB logging
 const SystemSettings = require('../models/systemSettingsModel');
-//const AuditLog = require('../models/auditLogModel'); 
 
-// Helper function to get a specific setting
-const getSetting = async (settingName, defaultValue) => {
-  try {
-      const setting = await SystemSettings.findOne({ where: { name: settingName } });
-      return setting ? JSON.parse(setting.value) : defaultValue;
-  } catch (error) {
-      errorLogger.error(`Error fetching setting ${settingName}:`, error);
-      return defaultValue;
-  }
+
+// Helper function to get a specific setting (uses 'key' as primary key)
+const getSetting = async (key, defaultValue) => {
+    try {
+        const setting = await SystemSettings.findByPk(key); // Correctly use findByPk with 'key'
+        return setting ? JSON.parse(setting.value) : defaultValue;
+    } catch (error) {
+        errorLogger.error(`Error fetching setting ${key}:`, error);
+        return defaultValue;
+    }
 };
 
 
 exports.registerAdmin = async (req, res) => {
-  const { username, email, password, roleLevel } = req.body;
+    const { username, email, password, roleLevel } = req.body;
 
-  if (!username || !email || !password) {
-    return res.status(400).json({ message: "Username, email, and password are required" });
-  }
-
-  try {
-    const existingAdmin = await Admin.findOne({
-      where: {
-        [Sequelize.Op.or]: [{ email }, { username }]
-      }
-    });
-
-    if (existingAdmin) {
-      return res.status(400).json({ message: 'Admin with this email or username already exists' });
+    if (!username || !email || !password) {
+        return res.status(400).json({ message: "Username, email, and password are required" });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 12);
+    try {
+        const existingAdmin = await Admin.findOne({
+            where: {
+                [Op.or]: [{ email }, { username }]
+            }
+        });
 
-    const newAdmin = await Admin.create({
-      username,
-      email,
-      password: hashedPassword,
-      roleLevel: roleLevel || 'analyst'
-    });
+        if (existingAdmin) {
+            return res.status(400).json({ message: 'Admin with this email or username already exists' });
+        }
 
-    activityLogger.info(`New admin registered: ${username} with role: ${roleLevel || 'analyst'}`);
-    sendAdminToken(newAdmin, 201, res);
-    
-  } catch (error) {
-    errorLogger.error("Error registering admin:", error);
-    return res.status(500).json({ message: 'Error registering admin', error: error.message });
-  }
+        const hashedPassword = await bcrypt.hash(password, 12);
+
+        const newAdmin = await Admin.create({
+            username,
+            email,
+            password: hashedPassword,
+            roleLevel: roleLevel || 'analyst'
+        });
+
+        // Audit Log: Admin registration
+        await logAuditAction(
+            newAdmin.id,
+            newAdmin.username,
+            'ADMIN_REGISTERED',
+            `New admin '${newAdmin.username}' (ID: ${newAdmin.id}) registered with role: ${roleLevel || 'analyst'}`,
+            'HIGH',
+            req.ip
+        );
+        sendAdminToken(newAdmin, 201, res);
+
+    } catch (error) {
+        errorLogger.error("Error registering admin:", error);
+        return res.status(500).json({ message: 'Error registering admin', error: error.message });
+    }
 };
 
 exports.loginAdmin = async (req, res) => {
-  const { email, password } = req.body;
+    const { email, password } = req.body;
 
-  if (!email || !password) {
-    return res.status(400).json({ message: "Email and password are required" });
-  }
-
-  try {
-    const admin = await Admin.findOne({ where: { email } });
-
-    if (!admin) {
-      return res.status(404).json({ message: "Admin not found" });
+    if (!email || !password) {
+        return res.status(400).json({ message: "Email and password are required" });
     }
 
-    const isPasswordValid = await bcrypt.compare(password, admin.password);
-    if (!isPasswordValid) {
-      return res.status(400).json({ message: "Invalid Password" });
-    }
+    try {
+        const admin = await Admin.findOne({ where: { email } });
 
-    sendAdminToken(admin, 200, res);
-    activityLogger.info(`Admin login successful: ${admin.username}`);
-  } catch (error) {
-    errorLogger.error("An error occurred during admin login:", error);
-    return res.status(500).json({ message: "An error has occurred", error });
-  }
+        if (!admin) {
+            return res.status(404).json({ message: "Admin not found" });
+        }
+
+        const isPasswordValid = await bcrypt.compare(password, admin.password);
+        if (!isPasswordValid) {
+            return res.status(400).json({ message: "Invalid Password" });
+        }
+
+        sendAdminToken(admin, 200, res);
+        // Audit Log: Admin login
+        await logAuditAction(
+            admin.id,
+            admin.username,
+            'ADMIN_LOGIN',
+            `Admin '${admin.username}' (ID: ${admin.id}) logged in successfully`,
+            'LOW',
+            req.ip
+        );
+    } catch (error) {
+        errorLogger.error("An error occurred during admin login:", error);
+        return res.status(500).json({ message: "An error has occurred", error });
+    }
 };
 
 exports.logoutAdmin = async (req, res) => {
-  try {
-    await Admin.update(
-      { refreshToken: null }, 
-      { where: { id: req.admin.id } }
-    );
+    try {
+        await Admin.update(
+            { refreshToken: null },
+            { where: { id: req.admin.id } }
+        );
 
-    res.clearCookie('adminRefreshToken');
-    
-    res.status(200).json({
-      success: true,
-      message: 'Admin logged out successfully'
-    });
+        res.clearCookie('adminRefreshToken');
 
-    activityLogger.info(`Admin logout: ${req.admin.username}`);
-  } catch (error) {
-    errorLogger.error("Error during admin logout:", error);
-    return res.status(500).json({ message: 'Error logging out', error });
-  }
+        res.status(200).json({
+            success: true,
+            message: 'Admin logged out successfully'
+        });
+        // Audit Log: Admin logout
+        await logAuditAction(
+            req.admin.id,
+            req.admin.username,
+            'ADMIN_LOGOUT',
+            `Admin '${req.admin.username}' (ID: ${req.admin.id}) logged out`,
+            'LOW',
+            req.ip
+        );
+    } catch (error) {
+        errorLogger.error("Error during admin logout:", error);
+        return res.status(500).json({ message: 'Error logging out', error });
+    }
 };
 
 exports.getAdminProfile = async (req, res) => {
-  try {
-    const admin = await Admin.findByPk(req.admin.id, {
-      attributes: { exclude: ['password', 'refreshToken'] }
-    });
+    try {
+        const admin = await Admin.findByPk(req.admin.id, {
+            attributes: { exclude: ['password', 'refreshToken'] }
+        });
 
-    if (!admin) {
-      return res.status(404).json({ message: "Admin not found" });
+        if (!admin) {
+            return res.status(404).json({ message: "Admin not found" });
+        }
+        // Audit Log: View Admin Profile (low severity, but auditable)
+        await logAuditAction(
+            req.admin.id,
+            req.admin.username,
+            'VIEW_ADMIN_PROFILE',
+            `Admin '${req.admin.username}' (ID: ${req.admin.id}) viewed own profile`,
+            'LOW',
+            req.ip
+        );
+
+        res.status(200).json({
+            success: true,
+            admin
+        });
+    } catch (error) {
+        errorLogger.error("Error fetching admin profile:", error);
+        return res.status(500).json({ message: 'Error fetching profile', error });
     }
-
-    res.status(200).json({
-      success: true,
-      admin
-    });
-  } catch (error) {
-    errorLogger.error("Error fetching admin profile:", error);
-    return res.status(500).json({ message: 'Error fetching profile', error });
-  }
 };
 
 exports.updateAdminProfile = async (req, res) => {
-  try {
-    const { username, email, notificationPreferences } = req.body;
-    const adminId = req.admin.id;
+    try {
+        const { username, email, notificationPreferences } = req.body;
+        const adminId = req.admin.id;
 
-    activityLogger.info(`Admin ${req.admin.username} updating profile`);
+        const updateData = {};
+        if (username) updateData.username = username;
+        if (email) updateData.email = email;
+        if (notificationPreferences) updateData.notificationPreferences = notificationPreferences;
 
-    const updateData = {};
-    if (username) updateData.username = username;
-    if (email) updateData.email = email;
-    if (notificationPreferences) updateData.notificationPreferences = notificationPreferences;
+        await Admin.update(updateData, { where: { id: adminId } });
 
-    await Admin.update(updateData, { where: { id: adminId } });
+        const updatedAdmin = await Admin.findByPk(adminId, {
+            attributes: { exclude: ['password', 'refreshToken'] }
+        });
+        // Audit Log: Admin profile update
+        await logAuditAction(
+            req.admin.id,
+            req.admin.username,
+            'ADMIN_PROFILE_UPDATED',
+            `Admin '${req.admin.username}' (ID: ${req.admin.id}) updated own profile. Changes: ${JSON.stringify(updateData)}`,
+            'MEDIUM',
+            req.ip
+        );
 
-    const updatedAdmin = await Admin.findByPk(adminId, {
-      attributes: { exclude: ['password', 'refreshToken'] }
-    });
-
-    activityLogger.info(`Admin ${req.admin.username} successfully updated profile`);
-
-    res.status(200).json({
-      success: true,
-      message: 'Profile updated successfully',
-      admin: updatedAdmin
-    });
-  } catch (error) {
-    errorLogger.error(`Error updating admin profile for ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error updating profile', error: error.message });
-  }
+        res.status(200).json({
+            success: true,
+            message: 'Profile updated successfully',
+            admin: updatedAdmin
+        });
+    } catch (error) {
+        errorLogger.error(`Error updating admin profile for ${req.admin.username}:`, error);
+        res.status(500).json({ message: 'Error updating profile', error: error.message });
+    }
 };
-
 // User Management APIs
 exports.getAllUsers = async (req, res) => {
   try {
     const { page = 1, limit = 10, search = '', isVerified = 'all' } = req.query;
     const offset = (page - 1) * limit;
-
-    activityLogger.info(`Admin ${req.admin.username} requesting users list - Page: ${page}, Limit: ${limit}, Search: '${search}', IsVerified: ${isVerified}`);
 
     const whereClause = {
       ...(search && {
@@ -182,7 +223,15 @@ exports.getAllUsers = async (req, res) => {
       order: [['createdAt', 'DESC']]
     });
 
-    activityLogger.info(`Admin ${req.admin.username} successfully fetched ${users.length} users out of ${count} total users`);
+    // Audit Log: View all users
+    await logAuditAction(
+        req.admin.id,
+        req.admin.username,
+        'VIEW_USERS',
+        `Admin '${req.admin.username}' (ID: ${req.admin.id}) requested users list. Filters: Page: ${page}, Limit: ${limit}, Search: '${search}', IsVerified: ${isVerified}. Fetched ${users.length} out of ${count} total.`,
+        'LOW',
+        req.ip
+    );
 
     res.status(200).json({
       success: true,
@@ -205,8 +254,6 @@ exports.getUserById = async (req, res) => {
   try {
     const { id } = req.params;
     
-    activityLogger.info(`Admin ${req.admin.username} requesting details for user ID: ${id}`);
-
     const user = await User.findByPk(id, {
       attributes: { exclude: ['password', 'refreshToken'] },
       include: [
@@ -218,11 +265,27 @@ exports.getUserById = async (req, res) => {
     });
 
     if (!user) {
-      activityLogger.info(`Admin ${req.admin.username} attempted to view non-existent user ID: ${id}`);
+      // Audit Log: View user details failed (user not found)
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'VIEW_USER_DETAILS_FAIL',
+          `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to view non-existent user ID: ${id}`,
+          'HIGH',
+          req.ip
+      );
       return res.status(404).json({ message: "User not found" });
     }
 
-    activityLogger.info(`Admin ${req.admin.username} successfully viewed user ${user.userName} (ID: ${id}) with ${user.Items?.length || 0} items`);
+    // Audit Log: View user details successful
+    await logAuditAction(
+        req.admin.id,
+        req.admin.username,
+        'VIEW_USER_DETAILS',
+        `Admin '${req.admin.username}' (ID: ${req.admin.id}) viewed details for user '${user.userName}' (ID: ${user.id}) with ${user.Items?.length || 0} items.`,
+        'LOW',
+        req.ip
+    );
 
     res.status(200).json({
       success: true,
@@ -239,18 +302,32 @@ exports.verifyUser = async (req, res) => {
     const { id } = req.params;
     const { isVerified } = req.body;
 
-    activityLogger.info(`Admin ${req.admin.username} attempting to ${isVerified ? 'verify' : 'unverify'} user ID: ${id}`);
-
     const user = await User.findByPk(id);
     if (!user) {
-      activityLogger.info(`Admin ${req.admin.username} attempted to verify non-existent user ID: ${id}`);
+      // Audit Log: User verification failed (user not found)
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          `ATTEMPT_${isVerified ? 'VERIFY' : 'UNVERIFY'}_USER`,
+          `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to ${isVerified ? 'verify' : 'unverify'} non-existent user ID: ${id}`,
+          'HIGH',
+          req.ip
+      );
       return res.status(404).json({ message: "User not found" });
     }
 
     const previousStatus = user.isVerified;
     await user.update({ isVerified: isVerified });
 
-    activityLogger.info(`Admin ${req.admin.username} successfully ${isVerified ? 'verified' : 'unverified'} user ${user.userName} (ID: ${id}). Previous status: ${previousStatus}`);
+    // Audit Log: User verification successful
+    await logAuditAction(
+        req.admin.id,
+        req.admin.username,
+        isVerified ? 'USER_VERIFIED' : 'USER_UNVERIFIED',
+        `${isVerified ? 'Verified' : 'Unverified'} user '${user.userName}' (ID: ${user.id}). Previous status: ${previousStatus}`,
+        'MEDIUM',
+        req.ip
+    );
 
     res.status(200).json({
       success: true,
@@ -265,209 +342,263 @@ exports.verifyUser = async (req, res) => {
     errorLogger.error(`Error updating user verification for user ${req.params.id} by admin ${req.admin.username}:`, error);
     res.status(500).json({ message: 'Error updating user verification', error: error.message });
   }
-};
+}
 
 // Item Management APIs
 exports.getAllItems = async (req, res) => {
   try {
-    const { page = 1, limit = 10, isAvailable = 'all', category = 'all' } = req.query;
-    const offset = (page - 1) * limit;
+      const { page = 1, limit = 10, isAvailable = 'all', category = 'all' } = req.query;
+      const offset = (page - 1) * limit;
 
-    activityLogger.info(`Admin ${req.admin.username} requesting items list - Page: ${page}, Limit: ${limit}, IsAvailable: ${isAvailable}, Category: ${category}`);
-
-    const whereClause = {};
-    if (isAvailable !== 'all') {
-      whereClause.isAvailable = isAvailable === 'true';
-    }
-    if (category !== 'all') {
-      whereClause.category = category;
-    }
-
-    const { count, rows: items } = await Item.findAndCountAll({
-      where: whereClause,
-      limit: parseInt(limit),
-      offset: parseInt(offset),
-      include: [
-        {
-          model: User,
-          attributes: ['id', 'userName', 'email']
-        }
-      ],
-      order: [['createdAt', 'DESC']]
-    });
-
-    activityLogger.info(`Admin ${req.admin.username} successfully fetched ${items.length} items out of ${count} total items`);
-
-    res.status(200).json({
-      success: true,
-      items,
-      pagination: {
-        currentPage: parseInt(page),
-        totalPages: Math.ceil(count / limit),
-        totalItems: count,
-        hasNext: offset + items.length < count,
-        hasPrev: page > 1
+      const whereClause = {};
+      if (isAvailable !== 'all') {
+          whereClause.isAvailable = isAvailable === 'true';
       }
-    });
+      if (category !== 'all') {
+          whereClause.category = category;
+      }
+
+      const { count, rows: items } = await Item.findAndCountAll({
+          where: whereClause,
+          limit: parseInt(limit),
+          offset: parseInt(offset),
+          include: [
+              {
+                  model: User,
+                  attributes: ['id', 'userName', 'email']
+              }
+          ],
+          order: [['createdAt', 'DESC']]
+      });
+
+      // Audit Log: View all items
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'VIEW_ITEMS',
+          `Admin '${req.admin.username}' (ID: ${req.admin.id}) requested items list. Filters: Page: ${page}, Limit: ${limit}, IsAvailable: ${isAvailable}, Category: ${category}. Fetched ${items.length} out of ${count} total.`,
+          'LOW',
+          req.ip
+      );
+
+      res.status(200).json({
+          success: true,
+          items,
+          pagination: {
+              currentPage: parseInt(page),
+              totalPages: Math.ceil(count / limit),
+              totalItems: count,
+              hasNext: offset + items.length < count,
+              hasPrev: page > 1
+          }
+      });
   } catch (error) {
-    errorLogger.error(`Error fetching items for admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error fetching items', error: error.message });
+      errorLogger.error(`Error fetching items for admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error fetching items', error: error.message });
   }
 };
 
 exports.banItem = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { reason } = req.body;
+      const { id } = req.params;
+      const { reason } = req.body;
 
-    activityLogger.info(`Admin ${req.admin.username} attempting to ban item ID: ${id}${reason ? ` with reason: ${reason}` : ''}`);
+      const item = await Item.findByPk(id, {
+          include: [{ model: User, attributes: ['userName', 'email'] }]
+      });
 
-    const item = await Item.findByPk(id, {
-      include: [{ model: User, attributes: ['userName', 'email'] }]
-    });
-
-    if (!item) {
-      activityLogger.info(`Admin ${req.admin.username} attempted to ban non-existent item ID: ${id}`);
-      return res.status(404).json({ message: "Item not found" });
-    }
-
-    const previousStatus = item.isAvailable;
-    await item.update({ 
-      isAvailable: false,
-      ...(reason && { adminNotes: reason })
-    });
-
-    activityLogger.info(`Admin ${req.admin.username} successfully banned item '${item.title}' (ID: ${id}) by user ${item.User?.userName}. Previous status: ${previousStatus}${reason ? `. Reason: ${reason}` : ''}`);
-
-    res.status(200).json({
-      success: true,
-      message: 'Item banned successfully',
-      item: {
-        id: item.id,
-        title: item.title,
-        isAvailable: item.isAvailable,
-        adminNotes: item.adminNotes
+      if (!item) {
+          // Audit Log: Item ban failed (item not found)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              'ATTEMPT_BAN_ITEM',
+              `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to ban non-existent item ID: ${id}. Reason: ${reason || 'No reason provided'}`,
+              'HIGH',
+              req.ip
+          );
+          return res.status(404).json({ message: "Item not found" });
       }
-    });
+
+      const previousStatus = item.isAvailable;
+      await item.update({
+          isAvailable: false,
+          // Removed adminNotes: reason here as per your previous request
+      });
+
+      // Audit Log: Item banned successful
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'ITEM_BANNED',
+          `Banned item '${item.title}' (ID: ${id}) owned by '${item.User?.userName}' (ID: ${item.userId}). Previous status: ${previousStatus}. Reason: ${reason || 'No reason provided'}`,
+          'HIGH',
+          req.ip
+      );
+
+      res.status(200).json({
+          success: true,
+          message: 'Item banned successfully',
+          item: {
+              id: item.id,
+              title: item.title,
+              isAvailable: item.isAvailable,
+              // Removed adminNotes from response if not needed in frontend
+          }
+      });
   } catch (error) {
-    errorLogger.error(`Error banning item ${req.params.id} by admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error banning item', error: error.message });
+      errorLogger.error(`Error banning item ${req.params.id} by admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error banning item', error: error.message });
   }
 };
 
 exports.unbanItem = async (req, res) => {
   try {
-    const { id } = req.params;
+      const { id } = req.params;
 
-    activityLogger.info(`Admin ${req.admin.username} attempting to unban item ID: ${id}`);
+      const item = await Item.findByPk(id, {
+          include: [{ model: User, attributes: ['userName', 'email'] }]
+      });
 
-    const item = await Item.findByPk(id, {
-      include: [{ model: User, attributes: ['userName', 'email'] }]
-    });
-
-    if (!item) {
-      activityLogger.info(`Admin ${req.admin.username} attempted to unban non-existent item ID: ${id}`);
-      return res.status(404).json({ message: "Item not found" });
-    }
-
-    await item.update({ 
-      isAvailable: true,
-      adminNotes: null
-    });
-
-    activityLogger.info(`Admin ${req.admin.username} successfully unbanned item '${item.title}' (ID: ${id}) by user ${item.User?.userName}`);
-
-    res.status(200).json({
-      success: true,
-      message: 'Item unbanned successfully',
-      item: {
-        id: item.id,
-        title: item.title,
-        isAvailable: item.isAvailable
+      if (!item) {
+          // Audit Log: Item unban failed (item not found)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              'ATTEMPT_UNBAN_ITEM',
+              `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to unban non-existent item ID: ${id}`,
+              'HIGH',
+              req.ip
+          );
+          return res.status(404).json({ message: "Item not found" });
       }
-    });
+
+      await item.update({
+          isAvailable: true,
+          // Removed adminNotes: null here if not needed in frontend
+      });
+
+      // Audit Log: Item unban successful
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'ITEM_UNBANNED',
+          `Unbanned item '${item.title}' (ID: ${id}) owned by '${item.User?.userName}' (ID: ${item.userId}).`,
+          'MEDIUM',
+          req.ip
+      );
+
+      res.status(200).json({
+          success: true,
+          message: 'Item unbanned successfully',
+          item: {
+              id: item.id,
+              title: item.title,
+              isAvailable: item.isAvailable
+          }
+      });
   } catch (error) {
-    errorLogger.error(`Error unbanning item ${req.params.id} by admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error unbanning item', error: error.message });
+      errorLogger.error(`Error unbanning item ${req.params.id} by admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error unbanning item', error: error.message });
   }
 };
 
 exports.deleteItem = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { reason } = req.body;
+      const { id } = req.params;
+      const { reason } = req.body;
 
-    activityLogger.info(`Admin ${req.admin.username} attempting to delete item ID: ${id}${reason ? ` with reason: ${reason}` : ''}`);
+      const item = await Item.findByPk(id, {
+          include: [{ model: User, attributes: ['userName'] }]
+      });
 
-    const item = await Item.findByPk(id, {
-      include: [{ model: User, attributes: ['userName'] }]
-    });
+      if (!item) {
+          // Audit Log: Item delete failed (item not found)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              'ATTEMPT_DELETE_ITEM',
+              `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to delete non-existent item ID: ${id}. Reason: ${reason || 'No reason provided'}`,
+              'HIGH',
+              req.ip
+          );
+          return res.status(404).json({ message: "Item not found" });
+      }
 
-    if (!item) {
-      activityLogger.info(`Admin ${req.admin.username} attempted to delete non-existent item ID: ${id}`);
-      return res.status(404).json({ message: "Item not found" });
-    }
+      const itemTitle = item.title;
+      const itemOwner = item.User?.userName;
+      await item.destroy();
 
-    const itemTitle = item.title;
-    const itemOwner = item.User?.userName;
-    await item.destroy();
+      // Audit Log: Item delete successful
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'ITEM_DELETED',
+          `Deleted item '${itemTitle}' (ID: ${id}) owned by '${itemOwner}'. Reason: ${reason || 'No reason provided'}`,
+          'HIGH',
+          req.ip
+      );
 
-    activityLogger.info(`Admin ${req.admin.username} successfully deleted item '${itemTitle}' (ID: ${id}) by user ${itemOwner}. Reason: ${reason || 'No reason provided'}`);
-
-    res.status(200).json({
-      success: true,
-      message: 'Item deleted successfully',
-      reason: reason || 'No reason provided'
-    });
+      res.status(200).json({
+          success: true,
+          message: 'Item deleted successfully',
+          reason: reason || 'No reason provided'
+      });
   } catch (error) {
-    errorLogger.error(`Error deleting item ${req.params.id} by admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error deleting item', error: error.message });
+      errorLogger.error(`Error deleting item ${req.params.id} by admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error deleting item', error: error.message });
   }
 };
 
 exports.getItemAnalytics = async (req, res) => {
   try {
-    activityLogger.info(`Admin ${req.admin.username} requesting item analytics`);
+      const totalItems = await Item.count();
+      const availableItems = await Item.count({ where: { isAvailable: true } });
+      const unavailableItems = await Item.count({ where: { isAvailable: false } });
 
-    const totalItems = await Item.count();
-    const availableItems = await Item.count({ where: { isAvailable: true } });
-    const unavailableItems = await Item.count({ where: { isAvailable: false } });
+      const recentItems = await Item.count({
+          where: {
+              createdAt: {
+                  [Op.gte]: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+              }
+          }
+      });
 
-    const recentItems = await Item.count({
-      where: {
-        createdAt: {
-          [Op.gte]: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-        }
-      }
-    });
+      const categoryStats = await Item.findAll({
+          attributes: [
+              'category',
+              [Sequelize.fn('COUNT', Sequelize.col('id')), 'count']
+          ],
+          where: { isAvailable: true },
+          group: ['category'],
+          raw: true
+      });
 
-    const categoryStats = await Item.findAll({
-      attributes: [
-        'category',
-        [Sequelize.fn('COUNT', Sequelize.col('id')), 'count']
-      ],
-      where: { isAvailable: true },
-      group: ['category'],
-      raw: true
-    });
+      const analytics = {
+          totalItems,
+          availableItems,
+          unavailableItems,
+          recentItems,
+          categoryStats
+      };
 
-    const analytics = {
-      totalItems,
-      availableItems,
-      unavailableItems,
-      recentItems,
-      categoryStats
-    };
+      // Audit Log: View item analytics
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'VIEW_ITEM_ANALYTICS',
+          `Admin '${req.admin.username}' (ID: ${req.admin.id}) viewed item analytics. Total: ${totalItems}, Available: ${availableItems}, Unavailable: ${unavailableItems}, Recent: ${recentItems}.`,
+          'LOW',
+          req.ip
+      );
 
-    activityLogger.info(`Admin ${req.admin.username} successfully accessed item analytics - Total: ${totalItems}, Available: ${availableItems}, Unavailable: ${unavailableItems}, Recent: ${recentItems}`);
-
-    res.status(200).json({
-      success: true,
-      analytics
-    });
+      res.status(200).json({
+          success: true,
+          analytics
+      });
   } catch (error) {
-    errorLogger.error(`Error fetching item analytics for admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error fetching item analytics', error: error.message });
+      errorLogger.error(`Error fetching item analytics for admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error fetching item analytics', error: error.message });
   }
 };
 
@@ -477,8 +608,6 @@ exports.getAllReports = async (req, res) => {
   try {
       const { page = 1, limit = 10, sortBy = 'createdAt', order = 'DESC', status = 'all' } = req.query;
       const offset = (parseInt(page) - 1) * parseInt(limit);
-
-      activityLogger.info(`Admin ${req.admin.username} requesting reports list - Page: ${page}, Status: ${status}`);
 
       const reviewDeadlineHours = await getSetting('reportReviewDeadline', 48);
       const deadlineDate = new Date(Date.now() - reviewDeadlineHours * 60 * 60 * 1000);
@@ -503,7 +632,6 @@ exports.getAllReports = async (req, res) => {
                   attributes: ['id', 'title', 'category', 'isAvailable'],
                   include: [{
                       model: User,
-                      // REMOVE 'as: 'Owner',' from here
                       attributes: ['id', 'userName']
                   }]
               },
@@ -528,7 +656,15 @@ exports.getAllReports = async (req, res) => {
           };
       });
 
-      activityLogger.info(`Admin ${req.admin.username} fetched ${reports.length} reports out of ${count} total`);
+      // Audit Log: View all reports
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'VIEW_REPORTS',
+          `Admin '${req.admin.username}' (ID: ${req.admin.id}) requested reports list. Filters: Page: ${page}, Limit: ${limit}, Status: ${status}. Fetched ${reports.length} out of ${count} total.`,
+          'LOW',
+          req.ip
+      );
 
       res.status(200).json({
           success: true,
@@ -555,13 +691,11 @@ exports.getReportById = async (req, res) => {
   try {
       const { id } = req.params;
 
-      activityLogger.info(`Admin ${req.admin.username} requesting report ID: ${id}`);
-
       const report = await Report.findByPk(id, {
           include: [
               {
                   model: User,
-                  as: 'reporter', 
+                  as: 'reporter',
                   attributes: ['id', 'userName', 'email', 'isVerified']
               },
               {
@@ -574,7 +708,7 @@ exports.getReportById = async (req, res) => {
               },
               {
                   model: Report.associations.resolver.target,
-                  as: 'resolver', 
+                  as: 'resolver',
                   attributes: ['id', 'username'],
                   required: false
               }
@@ -582,10 +716,27 @@ exports.getReportById = async (req, res) => {
       });
 
       if (!report) {
+          // Audit Log: View report details failed (report not found)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              'VIEW_REPORT_DETAILS_FAIL',
+              `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to view non-existent report ID: ${id}`,
+              'HIGH',
+              req.ip
+          );
           return res.status(404).json({ message: 'Report not found' });
       }
 
-      activityLogger.info(`Admin ${req.admin.username} viewed report ${id}`);
+      // Audit Log: View report details successful
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'VIEW_REPORT_DETAILS',
+          `Admin '${req.admin.username}' (ID: ${req.admin.id}) viewed details for report ID: ${id}. Status: ${report.status}. Type: ${report.type}.`,
+          'LOW',
+          req.ip
+      );
 
       res.status(200).json({
           success: true,
@@ -606,17 +757,32 @@ exports.resolveReport = async (req, res) => {
           return res.status(401).json({ message: 'Unauthorized: Admin ID not found in request.' });
       }
 
-      activityLogger.info(`Admin ${req.admin.username} resolving report ${id} with action: ${action}`);
-
       const report = await Report.findByPk(id, {
-          
           include: [{ model: Item, attributes: ['id', 'userId'] }] // Simplified Item attributes
       });
       if (!report) {
+          // Audit Log: Resolve report failed (report not found)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              `ATTEMPT_RESOLVE_REPORT_FAIL`,
+              `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to resolve non-existent report ID: ${id} with action: ${action}.`,
+              'HIGH',
+              req.ip
+          );
           return res.status(404).json({ message: 'Report not found' });
       }
 
       if (report.status !== 'pending') {
+          // Audit Log: Resolve report failed (report not pending)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              `ATTEMPT_RESOLVE_REPORT_FAIL`,
+              `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to resolve report ID: ${id} which is already ${report.status}. Action: ${action}.`,
+              'HIGH',
+              req.ip
+          );
           return res.status(400).json({ message: `Report already ${report.status}.` });
       }
 
@@ -635,7 +801,15 @@ exports.resolveReport = async (req, res) => {
           );
       }
 
-      activityLogger.info(`Admin ${req.admin.username} resolved report ${id} with action: ${action}`);
+      // Audit Log: Report resolved successful
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'REPORT_RESOLVED',
+          `Resolved report ID: ${id}. Action taken: ${action || 'none'}. Notes: ${notes || 'No notes provided'}. Report type: ${report.type}.`,
+          'MEDIUM',
+          req.ip
+      );
 
       res.status(200).json({
           success: true,
@@ -657,14 +831,30 @@ exports.dismissReport = async (req, res) => {
           return res.status(401).json({ message: 'Unauthorized: Admin ID not found in request.' });
       }
 
-      activityLogger.info(`Admin ${req.admin.username} dismissing report ${id}`);
-
       const report = await Report.findByPk(id); // No need for Item include here if not using Item data
       if (!report) {
+          // Audit Log: Dismiss report failed (report not found)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              `ATTEMPT_DISMISS_REPORT_FAIL`,
+              `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to dismiss non-existent report ID: ${id}.`,
+              'HIGH',
+              req.ip
+          );
           return res.status(404).json({ message: 'Report not found' });
       }
 
       if (report.status !== 'pending') {
+          // Audit Log: Dismiss report failed (report not pending)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              `ATTEMPT_DISMISS_REPORT_FAIL`,
+              `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to dismiss report ID: ${id} which is already ${report.status}.`,
+              'HIGH',
+              req.ip
+          );
           return res.status(400).json({ message: `Report already ${report.status}.` });
       }
 
@@ -676,7 +866,15 @@ exports.dismissReport = async (req, res) => {
           action: 'none'
       });
 
-      activityLogger.info(`Admin ${req.admin.username} dismissed report ${id}`);
+      // Audit Log: Report dismissed successful
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'REPORT_DISMISSED',
+          `Dismissed report ID: ${id}. Notes: ${notes || 'No notes provided'}. Report type: ${report.type}.`,
+          'MEDIUM',
+          req.ip
+      );
 
       res.status(200).json({
           success: true,
@@ -689,6 +887,58 @@ exports.dismissReport = async (req, res) => {
 };
 
 // Advanced Analytics
+exports.getUserAnalytics = async (req, res) => {
+  try {
+      const totalUsers = await User.count();
+      const verifiedUsers = await User.count({ where: { isVerified: true } });
+      const unverifiedUsers = await User.count({ where: { isVerified: false } });
+
+      const recentUsers = await User.count({
+          where: {
+              createdAt: {
+                  [Op.gte]: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+              }
+          }
+      });
+
+      const recentVerifiedUsers = await User.count({
+          where: {
+              isVerified: true,
+              updatedAt: {
+                  [Op.gte]: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+              }
+          }
+      });
+
+      const analytics = {
+          totalUsers,
+          verifiedUsers,
+          unverifiedUsers,
+          recentUsers,
+          recentVerifiedUsers,
+          verificationRate: totalUsers > 0 ? ((verifiedUsers / totalUsers) * 100).toFixed(2) : 0
+      };
+
+      // Audit Log: View user analytics
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'VIEW_USER_ANALYTICS',
+          `Admin '${req.admin.username}' (ID: ${req.admin.id}) viewed user analytics. Total: ${totalUsers}, Verified: ${verifiedUsers}, Unverified: ${unverifiedUsers}, Recent: ${recentUsers}.`,
+          'LOW',
+          req.ip
+      );
+
+      res.status(200).json({
+          success: true,
+          analytics
+      });
+  } catch (error) {
+      errorLogger.error(`Error fetching user analytics for admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error fetching user analytics', error: error.message });
+  }
+};
+
 exports.getAdvancedAnalytics = async (req, res) => {
   try {
     const { startDate, endDate, granularity = 'day' } = req.query;
@@ -823,433 +1073,477 @@ exports.exportAnalytics = async (req, res) => {
 // Admin Management
 exports.getAllAdmins = async (req, res) => {
   try {
-    const { page = 1, limit = 10 } = req.query;
-    const offset = (page - 1) * limit;
+      const { page = 1, limit = 10 } = req.query;
+      const offset = (page - 1) * limit;
 
-    activityLogger.info(`Super Admin ${req.admin.username} requesting admins list`);
+      const { count, rows: admins } = await Admin.findAndCountAll({
+          where: { id: { [Op.ne]: req.admin.id } }, // Exclude current admin
+          limit: parseInt(limit),
+          offset: parseInt(offset),
+          attributes: { exclude: ['password', 'refreshToken'] },
+          order: [['createdAt', 'DESC']]
+      });
 
-    const { count, rows: admins } = await Admin.findAndCountAll({
-      where: { id: { [Op.ne]: req.admin.id } }, // Exclude current admin
-      limit: parseInt(limit),
-      offset: parseInt(offset),
-      attributes: { exclude: ['password', 'refreshToken'] },
-      order: [['createdAt', 'DESC']]
-    });
+      // Audit Log: View all admins
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'VIEW_ADMINS',
+          `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) requested admins list. Fetched ${admins.length} out of ${count} total.`,
+          'LOW',
+          req.ip
+      );
 
-    res.status(200).json({
-      success: true,
-      admins,
-      pagination: {
-        currentPage: parseInt(page),
-        totalPages: Math.ceil(count / limit),
-        totalAdmins: count
-      }
-    });
+      res.status(200).json({
+          success: true,
+          admins,
+          pagination: {
+              currentPage: parseInt(page),
+              totalPages: Math.ceil(count / limit),
+              totalAdmins: count
+          }
+      });
   } catch (error) {
-    errorLogger.error(`Error fetching admins for super admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error fetching admins', error: error.message });
+      errorLogger.error(`Error fetching admins for super admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error fetching admins', error: error.message });
   }
 };
 
 exports.createAdmin = async (req, res) => {
   try {
-    const { username, email, password, roleLevel } = req.body;
+      const { username, email, password, roleLevel } = req.body;
 
-    // Validate required fields
-    if (!username || !email || !password) {
-      return res.status(400).json({ 
-        message: "Username, email, and password are required",
-        missing: {
-          username: !username,
-          email: !email,
-          password: !password
-        }
-      });
-    }
-
-    // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return res.status(400).json({ message: "Invalid email format" });
-    }
-
-    // Validate password length
-    if (password.length < 6) {
-      return res.status(400).json({ message: "Password must be at least 6 characters long" });
-    }
-
-    activityLogger.info(`Super Admin ${req.admin.username} creating new admin: ${username}`);
-
-    const existingAdmin = await Admin.findOne({
-      where: { [Op.or]: [{ email }, { username }] }
-    });
-
-    if (existingAdmin) {
-      return res.status(400).json({ message: 'Admin with this email or username already exists' });
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 12);
-    const newAdmin = await Admin.create({
-      username,
-      email,
-      password: hashedPassword,
-      roleLevel: roleLevel || 'analyst',
-      isActive: true // Ensure new admins are active by default
-    });
-
-    activityLogger.info(`Super Admin ${req.admin.username} created new admin: ${username} with role: ${roleLevel}`);
-
-    res.status(201).json({
-      success: true,
-      message: 'Admin created successfully',
-      admin: {
-        id: newAdmin.id,
-        username: newAdmin.username,
-        email: newAdmin.email,
-        roleLevel: newAdmin.roleLevel,
-        isActive: newAdmin.isActive
+      // Validate required fields
+      if (!username || !email || !password) {
+          return res.status(400).json({
+              message: "Username, email, and password are required",
+              missing: {
+                  username: !username,
+                  email: !email,
+                  password: !password
+              }
+          });
       }
-    });
+
+      // Validate email format
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+          return res.status(400).json({ message: "Invalid email format" });
+      }
+
+      // Validate password length
+      if (password.length < 6) {
+          return res.status(400).json({ message: "Password must be at least 6 characters long" });
+      }
+
+      const existingAdmin = await Admin.findOne({
+          where: { [Op.or]: [{ email }, { username }] }
+      });
+
+      if (existingAdmin) {
+          return res.status(400).json({ message: 'Admin with this email or username already exists' });
+      }
+
+      const hashedPassword = await bcrypt.hash(password, 12);
+      const newAdmin = await Admin.create({
+          username,
+          email,
+          password: hashedPassword,
+          roleLevel: roleLevel || 'analyst',
+          isActive: true // Ensure new admins are active by default
+      });
+
+      // Audit Log: Admin creation
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'ADMIN_CREATED',
+          `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) created new admin: '${newAdmin.username}' (ID: ${newAdmin.id}) with role: ${newAdmin.roleLevel}.`,
+          'HIGH',
+          req.ip
+      );
+
+      res.status(201).json({
+          success: true,
+          message: 'Admin created successfully',
+          admin: {
+              id: newAdmin.id,
+              username: newAdmin.username,
+              email: newAdmin.email,
+              roleLevel: newAdmin.roleLevel,
+              isActive: newAdmin.isActive
+          }
+      });
   } catch (error) {
-    errorLogger.error(`Error creating admin by super admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error creating admin', error: error.message });
+      errorLogger.error(`Error creating admin by super admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error creating admin', error: error.message });
   }
 };
 
 exports.activateAdmin = async (req, res) => {
   try {
-    const { id } = req.params;
+      const { id } = req.params;
 
-    activityLogger.info(`Super Admin ${req.admin.username} activating admin ID: ${id}`);
-
-    const admin = await Admin.findByPk(id);
-    if (!admin) {
-      return res.status(404).json({ message: 'Admin not found' });
-    }
-
-    if (admin.isActive) {
-      return res.status(400).json({ message: 'Admin is already active' });
-    }
-
-    await admin.update({ isActive: true });
-
-    activityLogger.info(`Super Admin ${req.admin.username} activated admin ${admin.username}`);
-
-    res.status(200).json({
-      success: true,
-      message: 'Admin activated successfully',
-      admin: {
-        id: admin.id,
-        username: admin.username,
-        isActive: admin.isActive
+      const admin = await Admin.findByPk(id);
+      if (!admin) {
+          // Audit Log: Activate admin failed (admin not found)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              'ATTEMPT_ACTIVATE_ADMIN',
+              `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to activate non-existent admin ID: ${id}.`,
+              'HIGH',
+              req.ip
+          );
+          return res.status(404).json({ message: 'Admin not found' });
       }
-    });
+
+      if (admin.isActive) {
+          // Audit Log: Activate admin failed (already active)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              'ATTEMPT_ACTIVATE_ADMIN',
+              `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to activate admin '${admin.username}' (ID: ${admin.id}) who is already active.`,
+              'MEDIUM',
+              req.ip
+          );
+          return res.status(400).json({ message: 'Admin is already active' });
+      }
+
+      await admin.update({ isActive: true });
+
+      // Audit Log: Admin activated
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'ADMIN_ACTIVATED',
+          `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) activated admin '${admin.username}' (ID: ${admin.id}).`,
+          'MEDIUM',
+          req.ip
+      );
+
+      res.status(200).json({
+          success: true,
+          message: 'Admin activated successfully',
+          admin: {
+              id: admin.id,
+              username: admin.username,
+              isActive: admin.isActive
+          }
+      });
   } catch (error) {
-    errorLogger.error(`Error activating admin by super admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error activating admin', error: error.message });
+      errorLogger.error(`Error activating admin by super admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error activating admin', error: error.message });
   }
 };
 
 exports.deactivateAdmin = async (req, res) => {
   try {
-    const { id } = req.params;
+      const { id } = req.params;
 
-    activityLogger.info(`Super Admin ${req.admin.username} deactivating admin ID: ${id}`);
-
-    if (id == req.admin.id) {
-      return res.status(400).json({ message: 'Cannot deactivate your own account' });
-    }
-
-    const admin = await Admin.findByPk(id);
-    if (!admin) {
-      return res.status(404).json({ message: 'Admin not found' });
-    }
-
-    if (!admin.isActive) {
-      return res.status(400).json({ message: 'Admin is already inactive' });
-    }
-
-    await admin.update({ isActive: false });
-
-    activityLogger.info(`Super Admin ${req.admin.username} deactivated admin ${admin.username}`);
-
-    res.status(200).json({
-      success: true,
-      message: 'Admin deactivated successfully',
-      admin: {
-        id: admin.id,
-        username: admin.username,
-        isActive: admin.isActive
+      if (id == req.admin.id) {
+          // Audit Log: Deactivate own admin failed
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              'ATTEMPT_DEACTIVATE_OWN_ADMIN',
+              `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to deactivate their own account.`,
+              'HIGH',
+              req.ip
+          );
+          return res.status(400).json({ message: 'Cannot deactivate your own account' });
       }
-    });
-  } catch (error) {
-    errorLogger.error(`Error deactivating admin by super admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error deactivating admin', error: error.message });
-  }
-};
 
-exports.updateAdmin = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { roleLevel, isActive } = req.body;
-
-    activityLogger.info(`Super Admin ${req.admin.username} updating admin ID: ${id}`);
-
-    const admin = await Admin.findByPk(id);
-    if (!admin) {
-      return res.status(404).json({ message: 'Admin not found' });
-    }
-
-    await admin.update({ roleLevel, isActive });
-
-    activityLogger.info(`Super Admin ${req.admin.username} updated admin ${admin.username}`);
-
-    res.status(200).json({
-      success: true,
-      message: 'Admin updated successfully',
-      admin: {
-        id: admin.id,
-        username: admin.username,
-        roleLevel: admin.roleLevel,
-        isActive: admin.isActive
+      const admin = await Admin.findByPk(id);
+      if (!admin) {
+          // Audit Log: Deactivate admin failed (admin not found)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              'ATTEMPT_DEACTIVATE_ADMIN',
+              `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to deactivate non-existent admin ID: ${id}.`,
+              'HIGH',
+              req.ip
+          );
+          return res.status(404).json({ message: 'Admin not found' });
       }
-    });
-  } catch (error) {
-    errorLogger.error(`Error updating admin by super admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error updating admin', error: error.message });
-  }
-};
 
-exports.deleteAdmin = async (req, res) => {
-  try {
-    const { id } = req.params;
+      if (!admin.isActive) {
+          // Audit Log: Deactivate admin failed (already inactive)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              'ATTEMPT_DEACTIVATE_ADMIN',
+              `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to deactivate admin '${admin.username}' (ID: ${admin.id}) who is already inactive.`,
+              'MEDIUM',
+              req.ip
+          );
+          return res.status(400).json({ message: 'Admin is already inactive' });
+      }
 
-    activityLogger.info(`Super Admin ${req.admin.username} deleting admin ID: ${id}`);
+      await admin.update({ isActive: false });
 
-    const admin = await Admin.findByPk(id);
-    if (!admin) {
-      return res.status(404).json({ message: 'Admin not found' });
-    }
-
-    const adminUsername = admin.username;
-    await admin.destroy();
-
-    activityLogger.info(`Super Admin ${req.admin.username} deleted admin: ${adminUsername}`);
-
-    res.status(200).json({
-      success: true,
-      message: 'Admin deleted successfully'
-    });
-  } catch (error) {
-    errorLogger.error(`Error deleting admin by super admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error deleting admin', error: error.message });
-  }
-};
-
-// System Settings
-exports.getSystemSettings = async (req, res) => {
-  try {
-    const settings = await SystemSettings.findAll();
-    
-    // Convert to key-value object
-    const settingsObj = {};
-    settings.forEach(setting => {
-      settingsObj[setting.key] = setting.value;
-    });
-
-    // If no settings exist, create defaults
-    if (settings.length === 0) {
-      const defaultSettings = {
-        maxReportsPerUser: { value: 10, dataType: 'number', description: 'Maximum reports a user can submit per day' },
-        autoVerifyUsers: { value: false, dataType: 'boolean', description: 'Automatically verify new users' },
-        allowGuestBrowsing: { value: true, dataType: 'boolean', description: 'Allow non-logged users to browse items' },
-        maintenanceMode: { value: false, dataType: 'boolean', description: 'Enable maintenance mode' },
-        emailNotifications: { value: true, dataType: 'boolean', description: 'Send email notifications' },
-        reportReviewDeadline: { value: 48, dataType: 'number', description: 'Hours before report review deadline' },
-        itemExpiryDays: { value: 30, dataType: 'number', description: 'Days before items expire' },
-        maxItemsPerUser: { value: 50, dataType: 'number', description: 'Maximum items a user can post' },
-        minPasswordLength: { value: 6, dataType: 'number', description: 'Minimum password length' },
-        enableImageUpload: { value: true, dataType: 'boolean', description: 'Allow users to upload images' }
-      };
-
-      // Create default settings in database
-      await Promise.all(
-        Object.entries(defaultSettings).map(([key, config]) =>
-          SystemSettings.create({
-            key,
-            value: config.value,
-            dataType: config.dataType,
-            description: config.description
-          })
-        )
+      // Audit Log: Admin deactivated
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'ADMIN_DEACTIVATED',
+          `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) deactivated admin '${admin.username}' (ID: ${admin.id}).`,
+          'MEDIUM',
+          req.ip
       );
 
-      // Return default values
-      Object.entries(defaultSettings).forEach(([key, config]) => {
-        settingsObj[key] = config.value;
+      res.status(200).json({
+          success: true,
+          message: 'Admin deactivated successfully',
+          admin: {
+              id: admin.id,
+              username: admin.username,
+              isActive: admin.isActive
+          }
       });
-    }
-
-    res.status(200).json({
-      success: true,
-      settings: settingsObj
-    });
   } catch (error) {
-    errorLogger.error(`Error fetching system settings:`, error);
-    res.status(500).json({ message: 'Error fetching settings', error: error.message });
+      errorLogger.error(`Error deactivating admin by super admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error deactivating admin', error: error.message });
   }
 };
 
-exports.updateSystemSettings = async (req, res) => {
+exports.getAllAdmins = async (req, res) => {
   try {
-    const settings = req.body;
+      const { page = 1, limit = 10 } = req.query;
+      const offset = (page - 1) * limit;
 
-    activityLogger.info(`Super Admin ${req.admin.username} updating system settings: ${JSON.stringify(settings)}`);
-
-    // Update each setting in the database
-    const updatePromises = Object.entries(settings).map(async ([key, value]) => {
-      const [setting, created] = await SystemSettings.findOrCreate({
-        where: { key },
-        defaults: { 
-          key, 
-          value, 
-          dataType: typeof value === 'boolean' ? 'boolean' : typeof value === 'number' ? 'number' : 'string'
-        }
+      const { count, rows: admins } = await Admin.findAndCountAll({
+          where: { id: { [Op.ne]: req.admin.id } }, // Exclude current admin
+          limit: parseInt(limit),
+          offset: parseInt(offset),
+          attributes: { exclude: ['password', 'refreshToken'] },
+          order: [['createdAt', 'DESC']]
       });
 
-      if (!created) {
-        await setting.update({ value });
-      }
+      // Audit Log: View all admins
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'VIEW_ADMINS',
+          `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) requested admins list. Fetched ${admins.length} out of ${count} total.`,
+          'LOW',
+          req.ip
+      );
 
-      return setting;
-    });
-
-    await Promise.all(updatePromises);
-
-    activityLogger.info(`Super Admin ${req.admin.username} successfully updated system settings`);
-
-    res.status(200).json({
-      success: true,
-      message: 'Settings updated successfully',
-      settings
-    });
+      res.status(200).json({
+          success: true,
+          admins,
+          pagination: {
+              currentPage: parseInt(page),
+              totalPages: Math.ceil(count / limit),
+              totalAdmins: count
+          }
+      });
   } catch (error) {
-    errorLogger.error(`Error updating system settings by super admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error updating settings', error: error.message });
+      errorLogger.error(`Error fetching admins for super admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error fetching admins', error: error.message });
   }
 };
 
-// Analytics APIs
-exports.getUserAnalytics = async (req, res) => {
+exports.createAdmin = async (req, res) => {
   try {
-    activityLogger.info(`Admin ${req.admin.username} requesting user analytics`);
+      const { username, email, password, roleLevel } = req.body;
 
-    const totalUsers = await User.count();
-    const verifiedUsers = await User.count({ where: { isVerified: true } });
-    const unverifiedUsers = await User.count({ where: { isVerified: false } });
-    
-    const recentUsers = await User.count({
-      where: {
-        createdAt: {
-          [Op.gte]: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-        }
+      // Validate required fields
+      if (!username || !email || !password) {
+          return res.status(400).json({
+              message: "Username, email, and password are required",
+              missing: {
+                  username: !username,
+                  email: !email,
+                  password: !password
+              }
+          });
       }
-    });
 
-    const recentVerifiedUsers = await User.count({
-      where: {
-        isVerified: true,
-        updatedAt: {
-          [Op.gte]: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-        }
+      // Validate email format
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+          return res.status(400).json({ message: "Invalid email format" });
       }
-    });
 
-    const analytics = {
-      totalUsers,
-      verifiedUsers,
-      unverifiedUsers,
-      recentUsers,
-      recentVerifiedUsers,
-      verificationRate: totalUsers > 0 ? ((verifiedUsers / totalUsers) * 100).toFixed(2) : 0
-    };
+      // Validate password length
+      if (password.length < 6) {
+          return res.status(400).json({ message: "Password must be at least 6 characters long" });
+      }
 
-    activityLogger.info(`Admin ${req.admin.username} successfully accessed user analytics - Total: ${totalUsers}, Verified: ${verifiedUsers}, Unverified: ${unverifiedUsers}, Recent: ${recentUsers}`);
+      const existingAdmin = await Admin.findOne({
+          where: { [Op.or]: [{ email }, { username }] }
+      });
 
-    res.status(200).json({
-      success: true,
-      analytics
-    });
+      if (existingAdmin) {
+          return res.status(400).json({ message: 'Admin with this email or username already exists' });
+      }
+
+      const hashedPassword = await bcrypt.hash(password, 12);
+      const newAdmin = await Admin.create({
+          username,
+          email,
+          password: hashedPassword,
+          roleLevel: roleLevel || 'analyst',
+          isActive: true // Ensure new admins are active by default
+      });
+
+      // Audit Log: Admin creation
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'ADMIN_CREATED',
+          `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) created new admin: '${newAdmin.username}' (ID: ${newAdmin.id}) with role: ${newAdmin.roleLevel}.`,
+          'HIGH',
+          req.ip
+      );
+
+      res.status(201).json({
+          success: true,
+          message: 'Admin created successfully',
+          admin: {
+              id: newAdmin.id,
+              username: newAdmin.username,
+              email: newAdmin.email,
+              roleLevel: newAdmin.roleLevel,
+              isActive: newAdmin.isActive
+          }
+      });
   } catch (error) {
-    errorLogger.error(`Error fetching user analytics for admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error fetching user analytics', error: error.message });
+      errorLogger.error(`Error creating admin by super admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error creating admin', error: error.message });
   }
 };
 
-exports.getActivityAnalytics = async (req, res) => {
+exports.activateAdmin = async (req, res) => {
   try {
-    const { days = 7 } = req.query;
-    const daysAgo = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+      const { id } = req.params;
 
-    activityLogger.info(`Admin ${req.admin.username} requesting activity analytics for last ${days} days`);
-
-    const recentUserRegistrations = await User.findAll({
-      where: {
-        createdAt: { [Op.gte]: daysAgo }
-      },
-      attributes: ['id', 'userName', 'createdAt'],
-      order: [['createdAt', 'DESC']],
-      limit: 10
-    });
-
-    const recentItemSubmissions = await Item.findAll({
-      where: {
-        createdAt: { [Op.gte]: daysAgo }
-      },
-      attributes: ['id', 'title', 'isAvailable', 'createdAt'],
-      include: [{ model: User, attributes: ['userName'] }],
-      order: [['createdAt', 'DESC']],
-      limit: 10
-    });
-
-    const dailyStats = await Promise.all(
-      Array.from({ length: days }, async (_, i) => {
-        const date = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
-        const nextDate = new Date(date.getTime() + 24 * 60 * 60 * 1000);
-        
-        const userCount = await User.count({
-          where: {
-            createdAt: { [Op.between]: [date, nextDate] }
-          }
-        });
-
-        const itemCount = await Item.count({
-          where: {
-            createdAt: { [Op.between]: [date, nextDate] }
-          }
-        });
-
-        return {
-          date: date.toISOString().split('T')[0],
-          users: userCount,
-          items: itemCount
-        };
-      })
-    );
-
-    activityLogger.info(`Admin ${req.admin.username} successfully accessed activity analytics - Recent registrations: ${recentUserRegistrations.length}, Recent submissions: ${recentItemSubmissions.length}, Daily stats for ${days} days generated`);
-
-    res.status(200).json({
-      success: true,
-      analytics: {
-        recentUserRegistrations,
-        recentItemSubmissions,
-        dailyStats: dailyStats.reverse()
+      const admin = await Admin.findByPk(id);
+      if (!admin) {
+          // Audit Log: Activate admin failed (admin not found)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              'ATTEMPT_ACTIVATE_ADMIN',
+              `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to activate non-existent admin ID: ${id}.`,
+              'HIGH',
+              req.ip
+          );
+          return res.status(404).json({ message: 'Admin not found' });
       }
-    });
+
+      if (admin.isActive) {
+          // Audit Log: Activate admin failed (already active)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              'ATTEMPT_ACTIVATE_ADMIN',
+              `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to activate admin '${admin.username}' (ID: ${admin.id}) who is already active.`,
+              'MEDIUM',
+              req.ip
+          );
+          return res.status(400).json({ message: 'Admin is already active' });
+      }
+
+      await admin.update({ isActive: true });
+
+      // Audit Log: Admin activated
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'ADMIN_ACTIVATED',
+          `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) activated admin '${admin.username}' (ID: ${admin.id}).`,
+          'MEDIUM',
+          req.ip
+      );
+
+      res.status(200).json({
+          success: true,
+          message: 'Admin activated successfully',
+          admin: {
+              id: admin.id,
+              username: admin.username,
+              isActive: admin.isActive
+          }
+      });
   } catch (error) {
-    errorLogger.error(`Error fetching activity analytics for admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error fetching activity analytics', error: error.message });
+      errorLogger.error(`Error activating admin by super admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error activating admin', error: error.message });
+  }
+};
+
+exports.deactivateAdmin = async (req, res) => {
+  try {
+      const { id } = req.params;
+
+      if (id == req.admin.id) {
+          // Audit Log: Deactivate own admin failed
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              'ATTEMPT_DEACTIVATE_OWN_ADMIN',
+              `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to deactivate their own account.`,
+              'HIGH',
+              req.ip
+          );
+          return res.status(400).json({ message: 'Cannot deactivate your own account' });
+      }
+
+      const admin = await Admin.findByPk(id);
+      if (!admin) {
+          // Audit Log: Deactivate admin failed (admin not found)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              'ATTEMPT_DEACTIVATE_ADMIN',
+              `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to deactivate non-existent admin ID: ${id}.`,
+              'HIGH',
+              req.ip
+          );
+          return res.status(404).json({ message: 'Admin not found' });
+      }
+
+      if (!admin.isActive) {
+          // Audit Log: Deactivate admin failed (already inactive)
+          await logAuditAction(
+              req.admin.id,
+              req.admin.username,
+              'ATTEMPT_DEACTIVATE_ADMIN',
+              `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to deactivate admin '${admin.username}' (ID: ${admin.id}) who is already inactive.`,
+              'MEDIUM',
+              req.ip
+          );
+          return res.status(400).json({ message: 'Admin is already inactive' });
+      }
+
+      await admin.update({ isActive: false });
+
+      // Audit Log: Admin deactivated
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'ADMIN_DEACTIVATED',
+          `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) deactivated admin '${admin.username}' (ID: ${admin.id}).`,
+          'MEDIUM',
+          req.ip
+      );
+
+      res.status(200).json({
+          success: true,
+          message: 'Admin deactivated successfully',
+          admin: {
+              id: admin.id,
+              username: admin.username,
+              isActive: admin.isActive
+          }
+      });
+  } catch (error) {
+      errorLogger.error(`Error deactivating admin by super admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error deactivating admin', error: error.message });
   }
 };
 
@@ -1428,69 +1722,353 @@ exports.bulkVerifyUsers = async (req, res) => {
   }
 };
 
-/* Audit Logs
+
+exports.getMaintenancePage = async (req, res) => {
+  try {
+      const maintenanceMode = await getSetting('maintenanceMode', false);
+      const maintenanceMessage = await getSetting('maintenanceMessage', 'System is under maintenance. Please try again later.');
+
+      // Note: No audit log for every hit on this endpoint as it can be public/high traffic.
+      // If this is an admin-only route for viewing maintenance page status, then an audit log could be added.
+
+      res.status(503).json({
+          maintenance: true,
+          message: maintenanceMessage,
+          estimatedDowntime: await getSetting('estimatedDowntime', 'Unknown')
+      });
+  } catch (error) {
+      // No audit log for errors on this public page unless specifically requested
+      res.status(503).json({
+          maintenance: true,
+          message: 'System is under maintenance. Please try again later.'
+      });
+  }
+};
+
 exports.getAuditLogs = async (req, res) => {
   try {
-    const { page = 1, limit = 50, startDate, endDate, action, adminId } = req.query;
-    const offset = (page - 1) * limit;
+      const { page = 1, limit = 50, startDate, endDate, action, adminId } = req.query;
+      const offset = (parseInt(page) - 1) * parseInt(limit);
+      // Removed file reading logic as audit logs are now fetched from the database
 
-    activityLogger.info(`Super Admin ${req.admin.username} requesting audit logs`);
+      // Audit Log: View Audit Logs
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'VIEW_AUDIT_LOGS',
+          `Super Admin '${req.admin.username}' (ID: ${req.admin.id}) requested audit logs. Filters: Page: ${page}, Limit: ${limit}, Action: ${action}, StartDate: ${startDate}, EndDate: ${endDate}, AdminId: ${adminId}.`,
+          'LOW',
+          req.ip
+      );
 
-    // Create mock audit logs from activity logger
-    const auditLogs = [
-      {
-        id: 1,
-        adminId: req.admin.id,
-        adminUsername: req.admin.username,
-        action: 'USER_VERIFIED',
-        target: 'User ID: 123',
-        details: 'Verified user john_doe',
-        timestamp: new Date(),
-        ipAddress: req.ip
-      },
-      {
-        id: 2,
-        adminId: req.admin.id,
-        adminUsername: req.admin.username,
-        action: 'ITEM_BANNED',
-        target: 'Item ID: 456',
-        details: 'Banned item "Laptop for sale" - Policy violation',
-        timestamp: new Date(Date.now() - 60000),
-        ipAddress: req.ip
+      const whereClause = {};
+      if (startDate && endDate) {
+          whereClause.createdAt = {
+              [Op.between]: [new Date(startDate), new Date(endDate)]
+          };
       }
-    ];
+      if (action && action !== 'all') {
+          whereClause.action = action;
+      }
+      if (adminId) {
+          const adminToFilter = await Admin.findByPk(adminId, { attributes: ['username'] });
+          if (adminToFilter) {
+              whereClause.adminUsername = adminToFilter.username;
+          } else {
+              return res.status(200).json({
+                  success: true,
+                  auditLogs: [],
+                  pagination: { currentPage: 1, totalPages: 1, totalLogs: 0 }
+              });
+          }
+      }
+
+      const { count, rows: auditLogs } = await AuditLog.findAndCountAll({
+          where: whereClause,
+          limit: parseInt(limit),
+          offset: parseInt(offset),
+          order: [['createdAt', 'DESC']], // Order by most recent
+      });
+
+      res.status(200).json({
+          success: true,
+          auditLogs: auditLogs.map(log => log.toJSON()), // Ensure plain JSON objects are returned
+          pagination: {
+              currentPage: parseInt(page), // Corrected to use 'page' from query
+              totalPages: Math.ceil(count / parseInt(limit)),
+              totalLogs: count
+          }
+      });
+  } catch (error) {
+      errorLogger.error(`Error fetching audit logs for super admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error fetching audit logs', error: error.message });
+  }
+};
+
+exports.getUserAnalytics = async (req, res) => {
+  try {
+      const totalUsers = await User.count();
+      const verifiedUsers = await User.count({ where: { isVerified: true } });
+      const unverifiedUsers = await User.count({ where: { isVerified: false } });
+
+      const recentUsers = await User.count({
+          where: {
+              createdAt: {
+                  [Op.gte]: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+              }
+          }
+      });
+
+      const recentVerifiedUsers = await User.count({
+          where: {
+              isVerified: true,
+              updatedAt: {
+                  [Op.gte]: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+              }
+          }
+      });
+
+      const analytics = {
+          totalUsers,
+          verifiedUsers,
+          unverifiedUsers,
+          recentUsers,
+          recentVerifiedUsers,
+          verificationRate: totalUsers > 0 ? ((verifiedUsers / totalUsers) * 100).toFixed(2) : 0
+      };
+
+      // Audit Log: View user analytics
+      await logAuditAction(
+          req.admin.id,
+          req.admin.username,
+          'VIEW_USER_ANALYTICS',
+          `Admin '${req.admin.username}' (ID: ${req.admin.id}) viewed user analytics. Total: ${totalUsers}, Verified: ${verifiedUsers}, Unverified: ${unverifiedUsers}, Recent: ${recentUsers}.`,
+          'LOW',
+          req.ip
+      );
+
+      res.status(200).json({
+          success: true,
+          analytics
+      });
+  } catch (error) {
+      errorLogger.error(`Error fetching user analytics for admin ${req.admin.username}:`, error);
+      res.status(500).json({ message: 'Error fetching user analytics', error: error.message });
+  }
+};
+exports.getActivityAnalytics = async (req, res) => {
+  try {
+    const { days = 7 } = req.query;
+    const daysAgo = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+    activityLogger.info(`Admin ${req.admin.username} requesting activity analytics for last ${days} days`);
+
+    const recentUserRegistrations = await User.findAll({
+      where: {
+        createdAt: { [Op.gte]: daysAgo }
+      },
+      attributes: ['id', 'userName', 'createdAt'],
+      order: [['createdAt', 'DESC']],
+      limit: 10
+    });
+
+    const recentItemSubmissions = await Item.findAll({
+      where: {
+        createdAt: { [Op.gte]: daysAgo }
+      },
+      attributes: ['id', 'title', 'isAvailable', 'createdAt'],
+      include: [{ model: User, attributes: ['userName'] }],
+      order: [['createdAt', 'DESC']],
+      limit: 10
+    });
+
+    const dailyStats = await Promise.all(
+      Array.from({ length: days }, async (_, i) => {
+        const date = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
+        const nextDate = new Date(date.getTime() + 24 * 60 * 60 * 1000);
+        
+        const userCount = await User.count({
+          where: {
+            createdAt: { [Op.between]: [date, nextDate] }
+          }
+        });
+
+        const itemCount = await Item.count({
+          where: {
+            createdAt: { [Op.between]: [date, nextDate] }
+          }
+        });
+
+        return {
+          date: date.toISOString().split('T')[0],
+          users: userCount,
+          items: itemCount
+        };
+      })
+    );
+
+    activityLogger.info(`Admin ${req.admin.username} successfully accessed activity analytics - Recent registrations: ${recentUserRegistrations.length}, Recent submissions: ${recentItemSubmissions.length}, Daily stats for ${days} days generated`);
 
     res.status(200).json({
       success: true,
-      auditLogs,
-      pagination: {
-        currentPage: parseInt(page),
-        totalPages: Math.ceil(auditLogs.length / limit),
-        totalLogs: auditLogs.length
+      analytics: {
+        recentUserRegistrations,
+        recentItemSubmissions,
+        dailyStats: dailyStats.reverse()
       }
     });
   } catch (error) {
-    errorLogger.error(`Error fetching audit logs for super admin ${req.admin.username}:`, error);
-    res.status(500).json({ message: 'Error fetching audit logs', error: error.message });
+    errorLogger.error(`Error fetching activity analytics for admin ${req.admin.username}:`, error);
+    res.status(500).json({ message: 'Error fetching activity analytics', error: error.message });
   }
 };
-*/
-exports.getMaintenancePage = async (req, res) => {
+exports.updateAdmin = async (req, res) => {
   try {
-    const maintenanceMode = await getSetting('maintenanceMode', false);
-    const maintenanceMessage = await getSetting('maintenanceMessage', 'System is under maintenance. Please try again later.');
+    const { id } = req.params;
+    const { roleLevel, isActive } = req.body;
 
-    res.status(503).json({
-      maintenance: true,
-      message: maintenanceMessage,
-      estimatedDowntime: await getSetting('estimatedDowntime', 'Unknown')
+    activityLogger.info(`Super Admin ${req.admin.username} updating admin ID: ${id}`);
+
+    const admin = await Admin.findByPk(id);
+    if (!admin) {
+      return res.status(404).json({ message: 'Admin not found' });
+    }
+
+    await admin.update({ roleLevel, isActive });
+
+    activityLogger.info(`Super Admin ${req.admin.username} updated admin ${admin.username}`);
+
+    res.status(200).json({
+      success: true,
+      message: 'Admin updated successfully',
+      admin: {
+        id: admin.id,
+        username: admin.username,
+        roleLevel: admin.roleLevel,
+        isActive: admin.isActive
+      }
     });
   } catch (error) {
-    res.status(503).json({
-      maintenance: true,
-      message: 'System is under maintenance. Please try again later.'
-    });
+    errorLogger.error(`Error updating admin by super admin ${req.admin.username}:`, error);
+    res.status(500).json({ message: 'Error updating admin', error: error.message });
   }
 };
 
+exports.deleteAdmin = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    activityLogger.info(`Super Admin ${req.admin.username} deleting admin ID: ${id}`);
+
+    const admin = await Admin.findByPk(id);
+    if (!admin) {
+      return res.status(404).json({ message: 'Admin not found' });
+    }
+
+    const adminUsername = admin.username;
+    await admin.destroy();
+
+    activityLogger.info(`Super Admin ${req.admin.username} deleted admin: ${adminUsername}`);
+
+    res.status(200).json({
+      success: true,
+      message: 'Admin deleted successfully'
+    });
+  } catch (error) {
+    errorLogger.error(`Error deleting admin by super admin ${req.admin.username}:`, error);
+    res.status(500).json({ message: 'Error deleting admin', error: error.message });
+  }
+};
+
+exports.getSystemSettings = async (req, res) => {
+  try {
+    const settings = await SystemSettings.findAll();
+    
+    // Convert to key-value object
+    const settingsObj = {};
+    settings.forEach(setting => {
+      settingsObj[setting.key] = setting.value;
+    });
+
+    // If no settings exist, create defaults
+    if (settings.length === 0) {
+      const defaultSettings = {
+        maxReportsPerUser: { value: 10, dataType: 'number', description: 'Maximum reports a user can submit per day' },
+        autoVerifyUsers: { value: false, dataType: 'boolean', description: 'Automatically verify new users' },
+        allowGuestBrowsing: { value: true, dataType: 'boolean', description: 'Allow non-logged users to browse items' },
+        maintenanceMode: { value: false, dataType: 'boolean', description: 'Enable maintenance mode' },
+        emailNotifications: { value: true, dataType: 'boolean', description: 'Send email notifications' },
+        reportReviewDeadline: { value: 48, dataType: 'number', description: 'Hours before report review deadline' },
+        itemExpiryDays: { value: 30, dataType: 'number', description: 'Days before items expire' },
+        maxItemsPerUser: { value: 50, dataType: 'number', description: 'Maximum items a user can post' },
+        minPasswordLength: { value: 6, dataType: 'number', description: 'Minimum password length' },
+        enableImageUpload: { value: true, dataType: 'boolean', description: 'Allow users to upload images' }
+      };
+
+      // Create default settings in database
+      await Promise.all(
+        Object.entries(defaultSettings).map(([key, config]) =>
+          SystemSettings.create({
+            key,
+            value: config.value,
+            dataType: config.dataType,
+            description: config.description
+          })
+        )
+      );
+
+      // Return default values
+      Object.entries(defaultSettings).forEach(([key, config]) => {
+        settingsObj[key] = config.value;
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      settings: settingsObj
+    });
+  } catch (error) {
+    errorLogger.error(`Error fetching system settings:`, error);
+    res.status(500).json({ message: 'Error fetching settings', error: error.message });
+  }
+};
+
+exports.updateSystemSettings = async (req, res) => {
+  try {
+    const settings = req.body;
+
+    activityLogger.info(`Super Admin ${req.admin.username} updating system settings: ${JSON.stringify(settings)}`);
+
+    // Update each setting in the database
+    const updatePromises = Object.entries(settings).map(async ([key, value]) => {
+      const [setting, created] = await SystemSettings.findOrCreate({
+        where: { key },
+        defaults: { 
+          key, 
+          value, 
+          dataType: typeof value === 'boolean' ? 'boolean' : typeof value === 'number' ? 'number' : 'string'
+        }
+      });
+
+      if (!created) {
+        await setting.update({ value });
+      }
+
+      return setting;
+    });
+
+    await Promise.all(updatePromises);
+
+    activityLogger.info(`Super Admin ${req.admin.username} successfully updated system settings`);
+
+    res.status(200).json({
+      success: true,
+      message: 'Settings updated successfully',
+      settings
+    });
+  } catch (error) {
+    errorLogger.error(`Error updating system settings by super admin ${req.admin.username}:`, error);
+    res.status(500).json({ message: 'Error updating settings', error: error.message });
+  }
+};
 module.exports.getSetting = getSetting;
