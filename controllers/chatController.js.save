@@ -1,0 +1,94 @@
+const Chat = require("../models/chatModel")
+const User = require('../models/userModel');
+const Item = require("../models/itemModel");
+const {activityLogger,errorLogger} = require("../utils/logger");
+
+exports.sendMessage = async (req, res) => {
+    const { roomId, message } = req.body;
+    const senderId = req.user.id;
+
+    try {
+        if (!roomId || !message) {
+            return res.status(400).json({ message: "Room ID and message are required" });
+        }
+
+        const [itemId, buyerId] = roomId.split("-"); 
+       
+
+        
+        const item = await Item.findByPk(itemId);
+        if (!item) {
+            return res.status(404).json({ message: "Item not found" });
+        }
+
+        const receiverId = item.userId; 
+        
+
+        const newMessage = await Chat.create({
+            userId: senderId, 
+            message: message,
+            itemId: itemId,
+            recieverId: receiverId, 
+            timestamp: new Date()
+        });
+
+ 
+
+        return res.status(201).json(newMessage);
+    } catch (error) {
+        errorLogger.error("Error in sendMessage:", error);
+        return res.status(500).json({ message: "Internal Server Error" });
+    }
+};
+
+exports.getRecentChats = async (req, res) => {
+    try {
+      const { itemId } = req.params;
+      
+     
+      const chats = await Chat.findAll({
+        where: {
+          itemId: itemId
+        },
+        order: [['createdAt', 'DESC']],
+        limit: 10, 
+        raw: true
+      });
+      
+      return res.status(200).json(chats);
+    } catch (error) {
+      errorLogger .error('Error fetching recent chats:', error);
+      return res.status(500).json({ error: 'Failed to fetch recent chats' });
+   }
+  };
+
+exports.getChatHistory = async (req, res) => {
+    try {
+        const { itemId, otherUserId } = req.params;
+        const currentUserId = req.user.id; // Assuming user ID is available from authentication middleware
+
+        if (!itemId || !otherUserId) {
+            return res.status(400).json({ error: 'Item ID and other user ID are required' });
+        }
+
+        const chats = await Chat.findAll({
+            where: {
+                itemId: itemId,
+                [Op.or]: [
+                    { userId: currentUserId, recieverId: otherUserId },
+                    { userId: otherUserId, recieverId: currentUserId }
+                ]
+            },
+            order: [['createdAt', 'ASC']], // Order by time to show conversation flow
+            raw: true
+        });
+
+        return res.status(200).json(chats);
+    } catch (error) {
+        errorLogger.error('Error fetching chat history:', error);
+        return res.status(500).json({ error: 'Failed to fetch chat history' });
+    }
+};
+
+
+
