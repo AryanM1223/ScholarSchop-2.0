@@ -1,6 +1,7 @@
 const Chat = require("../models/chatModel")
 const User = require('../models/userModel');
 const Item = require("../models/itemModel");
+const { Sequelize } = require('sequelize');
 const {activityLogger,errorLogger} = require("../utils/logger");
 
 exports.sendMessage = async (req, res) => {
@@ -51,22 +52,48 @@ exports.sendMessage = async (req, res) => {
   }
 };
 
-exports.getRecentChats = async (req, res) => {
+exports.getAllChatsForItem = async (req, res) => {
   try {
-    const { itemId } = req.params;
-
-    const chats = await Chat.findAll({
-      where: {
-        itemId: itemId
-      },
-      order: [['createdAt', 'ASC']], 
-      raw: true
-    });
-
-    return res.status(200).json(chats);
+      const { itemId } = req.params;
+      const chats = await Chat.findAll({
+          where: { itemId: itemId },
+          order: [['createdAt', 'ASC']],
+          raw: true
+      });
+      return res.status(200).json(chats);
   } catch (error) {
-    errorLogger.error('Error fetching recent chats:', error);
-    return res.status(500).json({ error: 'Failed to fetch recent chats' });
+      errorLogger.error('Error fetching all chats for item:', error);
+      return res.status(500).json({ error: 'Failed to fetch chats for item' });
+  }
+};
+
+exports.getChatBetweenUsers = async (req, res) => {
+  try {
+      const { itemId, buyerId } = req.params;
+      const item = await Item.findByPk(itemId);
+
+      if (!item) {
+          return res.status(404).json({ error: 'Item not found' });
+      }
+      
+      const sellerId = item.userId;
+
+      const chats = await Chat.findAll({
+          where: {
+              itemId: itemId,
+              [Sequelize.Op.or]: [
+                  { userId: buyerId, recieverId: sellerId },
+                  { userId: sellerId, recieverId: buyerId }
+              ]
+          },
+          order: [['createdAt', 'ASC']],
+          raw: true
+      });
+
+      return res.status(200).json(chats);
+  } catch (error) {
+      errorLogger.error('Error fetching chat between users:', error);
+      return res.status(500).json({ error: 'Failed to fetch chat conversation' });
   }
 };
 
