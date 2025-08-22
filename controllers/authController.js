@@ -1,6 +1,6 @@
 const User = require('../models/userModel');
 const sendToken = require('../utils/jwtToken');
-const bcrypt = require('bcrypt');
+const bcrypt = require('bcryptjs');
 const { Sequelize } = require('sequelize');
 const { activityLogger, errorLogger } = require('../utils/logger');
 

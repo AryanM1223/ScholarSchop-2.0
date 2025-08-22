@@ -2,7 +2,7 @@
 
 const Admin = require('../models/adminModel');
 const sendAdminToken = require('../utils/adminJwtToken');
-const bcrypt = require('bcrypt');
+const bcrypt = require('bcryptjs');
 const { Sequelize, Op } = require('sequelize');
 const User = require('../models/userModel');
 const Item = require('../models/itemModel');
