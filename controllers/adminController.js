@@ -508,12 +508,16 @@ exports.deleteItem = async (req, res) => {
       const { id } = req.params;
       const { reason } = req.body;
 
+      const t = await sequelize.transaction();
+
+
       const item = await Item.findByPk(id, {
-          include: [{ model: User, attributes: ['userName'] }]
+          include: [{ model: User, attributes: ['userName'] }],
+          transaction: t 
       });
 
       if (!item) {
-          // Audit Log: Item delete failed (item not found)
+          await t.rollback();
           await logAuditAction(
               req.admin.id,
               req.admin.username,
@@ -527,9 +531,22 @@ exports.deleteItem = async (req, res) => {
 
       const itemTitle = item.title;
       const itemOwner = item.User?.userName;
-      await item.destroy();
 
-      // Audit Log: Item delete successful
+      await Chat.destroy({
+        where:{itemId: id},
+        transaction:t
+      });
+
+      await Report.destroy({
+        where:{itemId: id},
+        transaction:t
+      });
+
+      await item.destroy({ transaction: t });
+
+      await t.commit();
+      
+
       await logAuditAction(
           req.admin.id,
           req.admin.username,

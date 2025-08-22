@@ -163,10 +163,7 @@ exports.getAllItems = async (req, res, next) => {
       };
     });
 
-    res.status(200).json({
-      success: true,
-      data: safeItems
-    });
+    res.status(200).json(safeItems);
   } catch (error) {
     console.error("Error in getAllItems:", error);
     next(new ErrorHandler("Error fetching items: " + error.message, 500));
@@ -269,7 +266,6 @@ exports.getItemBuyers = async (req, res) => {
   }
 };
 
-
 exports.getItemsByCategory = async (req, res) => {
   try {
     const { category } = req.params;
@@ -292,3 +288,39 @@ exports.getItemsByCategory = async (req, res) => {
     return res.status(500).json({ error: 'Failed to fetch items by category' });
   }
 }
+
+exports.markItemAsSold = async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const itemId = parseInt(req.params['itemId']);
+
+    if (isNaN(itemId)) {
+      return res.status(400).json({ message: "Invalid item ID" });
+    }
+
+    const item = await Item.findByPk(itemId);
+
+    if (!item) {
+      return res.status(404).json({ message: "Item not found" });
+    }
+
+    if (item.userId !== userId) {
+      return res.status(403).json({ message: "Not authorized to modify this item" });
+    }
+
+    if (!item.isAvailable) {
+      return res.status(400).json({ message: "This item has already been marked as sold." });
+    }
+
+    item.isAvailable = false;
+    await item.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Item has been successfully marked as sold.'
+    });
+  } catch (error) {
+    errorLogger.error("Error marking item as sold:", error);
+    return res.status(500).json({ message: "Internal Server Error" });
+  }
+};

@@ -178,13 +178,31 @@ exports.googleAuth = async (req, res) => {
 
 exports.googleAuthCallback = async (accessToken, refreshToken, profile) => {
   try {
+    const email = profile.emails && profile.emails[0] ? profile.emails[0].value : null;
+    const profilePicUrl = profile.photos && profile.photos[0] ? profile.photos[0].value : null;
+
+    if (!email) {
+      throw new Error("Google profile did not provide an email");
+    }
+
     const [user, created] = await User.findOrCreate({
       where: { googleId: profile.id },
       defaults: {
-        userName: profile.displayName || `User_${Date.now()}`, // Use userName consistently
-        email: profile.emails[0].value,
+        userName: profile.displayName || `User_${Date.now()}`,
+        email,
+        profilePicUrl,
+        isVerified: true,
       },
     });
+
+    if (!created) {
+      let needsUpdate = false;
+      if (!user.email && email) { user.email = email; needsUpdate = true; }
+      if (!user.profilePicUrl && profilePicUrl) { user.profilePicUrl = profilePicUrl; needsUpdate = true; }
+      if (!user.isVerified) { user.isVerified = true; needsUpdate = true; }
+      if (needsUpdate) await user.save();
+    }
+
     return user;
   } catch (error) {
     throw new Error(`Error during Google authentication: ${error.message}`);
