@@ -49,7 +49,7 @@ exports.updateItem = async (req, res) => {
 
     const userId = req.user.id;
     const itemId = parseInt(req.params.itemId);
-    
+
     if (isNaN(itemId)) {
       return res.status(400).json({ message: "Invalid item ID" });
     }
@@ -59,29 +59,42 @@ exports.updateItem = async (req, res) => {
     if (!item) {
       return res.status(404).json({ message: "Item not found" });
     }
-    
+
     if (item.userId !== userId) {
       return res.status(403).json({ message: "Not authorized to update this item" });
     }
 
-    const { title, description, price, category, replaceImages } = req.body;
+    const { title, description, price, category, keepExistingImages } = req.body;
 
- 
     if (title !== undefined) item.title = title;
     if (description !== undefined) item.description = description;
     if (price !== undefined) item.price = parseFloat(price);
     if (category !== undefined) item.category = category;
-    
+
+    let finalImages = [];
+
+    if (keepExistingImages) {
+      try {
+        const imagesToKeep = JSON.parse(keepExistingImages);
+        if (Array.isArray(imagesToKeep)) {
+          finalImages = [...imagesToKeep];
+        }
+      } catch (e) {
+        console.error("Error parsing keepExistingImages:", e);
+      }
+    }
+
     if (req.files && req.files.length > 0) {
       const newPhotos = req.files.map(file => file.path);
-      
-      if (replaceImages === 'true' || replaceImages === true) {
-        item.imageUrl = newPhotos;
-        console.log("Replaced images:", newPhotos);
-      } else {
-        const existingImages = item.imageUrl || [];
-        item.imageUrl = [...existingImages, ...newPhotos];
-        console.log("Added new images to existing:", item.imageUrl);
+      finalImages = [...finalImages, ...newPhotos];
+    }
+
+    if (finalImages.length > 0) {
+      item.imageUrl = finalImages;
+      console.log("Final images:", finalImages);
+    } else if (keepExistingImages !== undefined) {
+      if (req.files && req.files.length === 0) {
+        return res.status(400).json({ message: "At least one image is required" });
       }
     }
 
@@ -91,12 +104,13 @@ exports.updateItem = async (req, res) => {
       success: true,
       data: item
     });
+
   } catch (error) {
     console.error("Error updating item:", error);
     errorLogger.error("Error updating item:", error);
-    return res.status(500).json({ 
+    return res.status(500).json({
       message: "Internal Server Error",
-      error: error.message 
+      error: error.message
     });
   }
 };
