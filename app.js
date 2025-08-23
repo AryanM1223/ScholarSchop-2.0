@@ -1,5 +1,6 @@
 const express = require('express');
 const { Sequelize } = require('sequelize');
+require('./models/associations');
 const dotenv = require('dotenv');
 const cookieParser = require('cookie-parser');
 // const fileUpload = require('express-fileupload'); 
@@ -20,6 +21,7 @@ const http = require('http');
 const { Server } = require('socket.io');
 const { Chat } = require('./models/chatModel');
 const { googleAuthCallback } = require('./controllers/authController');
+const feedbackRoute = require('./routes/feedbackRoute');
 
 dotenv.config({ path: './config/config.env' });
 
@@ -94,6 +96,7 @@ app.use('/chat', chatRoute);
 app.use('/service', serviceRoute);
 app.use('/profile', profileRoute);
 app.use('/admin',adminRoute);
+app.use('/feedback', feedbackRoute);
 
 
 const PORT = process.env.PORT || 5000;

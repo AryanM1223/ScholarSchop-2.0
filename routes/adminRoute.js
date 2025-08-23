@@ -44,16 +44,24 @@ const {
   isModerator
 } = require('../middleware/adminAuth');
 
-// Admin authentication routes
+const {
+  getAllFeedbacks, 
+  getFeedbackById, 
+  approveFeedback, 
+  rejectFeedback, 
+  toggleFeatured,        
+  deleteFeedback, 
+  getFeedbackAnalytics,
+  bulkApproveFeedbacks   
+} = require('../controllers/feedbackController');
+
 router.post('/register', registerAdmin);
 router.post('/login', loginAdmin);
 router.post('/logout', isAdminAuthenticated, logoutAdmin);
 
-// Admin profile routes
 router.get('/profile', isAdminAuthenticated, getAdminProfile);
 router.put('/profile', isAdminAuthenticated, updateAdminProfile);
 
-// Protected admin routes examples
 router.get('/dashboard', isAdminAuthenticated, (req, res) => {
   res.json({
     success: true,
@@ -62,7 +70,6 @@ router.get('/dashboard', isAdminAuthenticated, (req, res) => {
   });
 });
 
-// Super admin only routes
 router.get('/super-admin-only', isAdminAuthenticated, isSuperAdmin, (req, res) => {
   res.json({
     success: true,
@@ -71,7 +78,6 @@ router.get('/super-admin-only', isAdminAuthenticated, isSuperAdmin, (req, res) =
   });
 });
 
-// Moderator level routes (super_admin and moderator)
 router.get('/moderator-access', isAdminAuthenticated, isModerator, (req, res) => {
   res.json({
     success: true,
@@ -80,7 +86,6 @@ router.get('/moderator-access', isAdminAuthenticated, isModerator, (req, res) =>
   });
 });
 
-// Role-based access example
 router.get('/analytics', 
   isAdminAuthenticated, 
   checkAdminRole('super_admin', 'moderator', 'analyst'),
@@ -94,70 +99,60 @@ router.get('/analytics',
   }
 );
 
-// User Management APIs
 router.get('/users', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), getAllUsers);
 router.get('/users/:id', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), getUserById);
 router.put('/users/:id/verify', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), verifyUser);
 
-// Item Management APIs
 router.get('/items', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator', 'analyst'), getAllItems);
 router.put('/items/:id/ban', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), banItem);
 router.put('/items/:id/unban', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), unbanItem);
 router.delete('/items/:id', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), deleteItem);
 
-// Analytics APIs
 router.get('/analytics/users', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator', 'analyst'), getUserAnalytics);
 router.get('/analytics/items', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator', 'analyst'), getItemAnalytics);
 router.get('/analytics/activity', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator', 'analyst'), getActivityAnalytics);
 router.get('/analytics/advanced', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator', 'analyst'), getAdvancedAnalytics);
 router.post('/analytics/export', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), exportAnalytics);
 
-// Report Management APIs
 router.get('/reports', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator', 'analyst'), getAllReports);
 router.get('/reports/:id', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator', 'analyst'), getReportById);
 router.put('/reports/:id/resolve', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), resolveReport);
 router.put('/reports/:id/dismiss', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), dismissReport);
 
-// Notification Management APIs
 router.get('/notifications', isAdminAuthenticated, getNotifications);
 router.put('/notifications/:id/read', isAdminAuthenticated, markNotificationRead);
 
 router.post('/bulk/items/delete', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), bulkDeleteItems);
 router.post('/bulk/users/verify', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), bulkVerifyUsers);
 
-// Maintenance page route
 router.get('/maintenance', getMaintenancePage);
 
-// Admin Management APIs (Super Admin Only)
 router.get('/admins', isAdminAuthenticated, isSuperAdmin, getAllAdmins);
 router.post('/admins', isAdminAuthenticated, isSuperAdmin, createAdmin);
 router.put('/admins/:id', isAdminAuthenticated, isSuperAdmin, updateAdmin);
 router.put('/admins/:id/activate', isAdminAuthenticated, isSuperAdmin, activateAdmin);
 router.put('/admins/:id/deactivate', isAdminAuthenticated, isSuperAdmin, deactivateAdmin);
 router.delete('/admins/:id', isAdminAuthenticated, isSuperAdmin, deleteAdmin);
-// System Settings APIs (Super Admin Only)
+
 router.get('/settings', isAdminAuthenticated, isSuperAdmin, getSystemSettings);
 router.put('/settings', isAdminAuthenticated, isSuperAdmin, updateSystemSettings);
 
 
-
-
-
-
-
-// Bulk Operations APIs (Moderator and above)
-
-
-// Audit Logs APIs (Super Admin Only)
 router.get('/audit-logs', isAdminAuthenticated, isSuperAdmin, getAuditLogs);
 
+router.get('/feedback', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator', 'analyst'), getAllFeedbacks);
+router.get('/feedback/analytics', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator', 'analyst'), getFeedbackAnalytics);
+router.get('/feedback/:id', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator', 'analyst'), getFeedbackById);
+router.put('/feedback/:id/approve', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), approveFeedback);
+router.put('/feedback/:id/reject', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), rejectFeedback);
+router.put('/feedback/:id/toggle-featured', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), toggleFeatured);
+router.delete('/feedback/:id', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), deleteFeedback);
+router.post('/feedback/bulk/approve', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), bulkApproveFeedbacks);
 
 
 
 
 
-
-// Error handling middleware
 router.use((err, req, res, next) => {
   console.error('Admin route error:', err.stack);
   res.status(500).json({ message: 'Admin route error occurred' });

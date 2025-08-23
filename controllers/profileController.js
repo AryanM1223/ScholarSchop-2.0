@@ -25,7 +25,10 @@ exports.getProfile = async(req,res) => {
         
        const items = await Item.findAll({
         where:
-                {userId:userId}
+                {
+                    userId: userId,
+                    isAvailable: true
+                } 
        });
        return  res.status(200).json({
             success:true,
