@@ -1,29 +1,27 @@
-const { Sequelize } = require('sequelize');
+const { Sequelize } = require("sequelize");
+require("dotenv").config({ path: "./config/config.env" }); // load envs
 
-// Database credentials are now hardcoded
 const sequelize = new Sequelize(
-  'HospitalDb', // DB_NAME
-  'postgres',      // DB_USER
-  'aryan',      // DB_PASS
+  process.env.DB_NAME || "HospitalDb",   // DB_NAME
+  process.env.DB_USER || "postgres",     // DB_USER
+  process.env.DB_PASS || "aryan",        // DB_PASS
   {
-    host: 'localhost', // DB_HOST
-    port: 6000,        // DB_PORT
-    dialect: 'postgres',
-    logging: false, // Set to true to see SQL queries in the console
+    host: process.env.DB_HOST || "localhost", // DB_HOST
+    port: process.env.DB_PORT || 5432,        // DB_PORT
+    dialect: "postgres",
+    logging: false, // true if you want SQL logs
   }
 );
 
-// Immediately-invoked async function to test the database connection
+// Test connection
 (async () => {
   try {
-    // Authenticate with the database
     await sequelize.authenticate();
-    console.log('Database connected successfully');
+    console.log("✅ Database connected successfully");
   } catch (error) {
-    // Log any connection errors
-    console.error('Database connection failed:', error);
+    console.error("❌ Database connection failed:", error.message);
   }
 })();
 
-// Export the sequelize instance for use in other parts of the application
 module.exports = { sequelize };
+

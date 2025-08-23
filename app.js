@@ -30,7 +30,7 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
     origin: CORS_URL,
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
     credentials: true,
   },
 });
@@ -62,16 +62,22 @@ app.use(passport.session());
 passport.use(new GoogleStrategy({
   clientID: process.env.GOOGLE_CLIENT_ID,
   clientSecret: process.env.GOOGLE_SECRET,
-  callbackURL: 'http://api.scholarshop.shop/auth/google/callback',
-  scope: ['profile', 'email'], 
+  callbackURL: 'https://api.scholarshop.shop/auth/google/callback',
+  scope: ['profile', 'email'],
 }, async (accessToken, refreshToken, profile, done) => {
+  console.log('Google Strategy - Profile received:', profile.id, profile.emails[0]?.value);
+  console.log('Google Strategy - Access Token exists:', !!accessToken);
+  
   try {
     const user = await googleAuthCallback(accessToken, refreshToken, profile);
-    done(null, user);
+    console.log('Google Strategy - User created/found:', user.id);
+    return done(null, user);
   } catch (error) {
-    done(error, null);
+    console.error('Google Strategy Error:', error.message);
+    return done(error, null);
   }
 }));
+
 
 passport.serializeUser((user, done) => {
   done(null, user);
