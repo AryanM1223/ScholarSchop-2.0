@@ -12,7 +12,7 @@ router.delete("/delete-item/:itemId",isAuthenticated,deleteItem);
 router.get('/:itemId', isAuthenticated, getItemById);
 router.get('/:itemId/buyers',isAuthenticated,getItemBuyers);
 router.put("/update-item/:itemId", isAuthenticated, parser.array("images",4), updateItem);
-router.route("/item/mark-as-sold/:itemId").patch(isAuthenticated, markItemAsSold);
+router.route("/mark-as-sold/:itemId").patch(isAuthenticated, markItemAsSold);
 router.get("/get-item-by-category/:category", getItemsByCategory);
 
 module.exports = router;
