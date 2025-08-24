@@ -11,7 +11,10 @@ const storage = new CloudinaryStorage({
     }
 })
 
-const parser = multer({storage: storage});
+const parser = multer({
+	storage: storage,
+	limits: {fileSize: 10*1024*1024},
+});
 
 const profileStorage = new CloudinaryStorage({
     cloudinary: cloudinary,
@@ -22,7 +25,10 @@ const profileStorage = new CloudinaryStorage({
     }
 })
 
-const profileParser = multer({storage: profileStorage});
+const profileParser = multer({
+	storage: profileStorage,
+	limits: {fileSize: 10*1024*1024},
+});
 
 module.exports = parser;
 module.exports.profileParser = profileParser;

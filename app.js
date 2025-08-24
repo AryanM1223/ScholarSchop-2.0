@@ -25,7 +25,7 @@ const feedbackRoute = require('./routes/feedbackRoute');
 
 dotenv.config({ path: './config/config.env' });
 
-const CORS_URL = process.env.CORS_URL || '*';
+const CORS_URL = process.env.CORS_URL || 'https://scholarshop.shop';
 
 const app = express();
 const server = http.createServer(app);
@@ -39,14 +39,14 @@ const io = new Server(server, {
 
 app.use(cors({
   origin: CORS_URL,
-  methods: ['GET', 'POST', 'PUT', 'DELETE'],
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
   credentials: true,
 }));
 
 
 
-app.use(express.urlencoded({ extended: true }));
-app.use(express.json());
+app.use(express.urlencoded({limit:'10mb' ,extended: true }));
+app.use(express.json({limit:'10mb'}));
 app.use(cookieParser());
 
 app.use(session({
@@ -98,6 +98,15 @@ app.use('/profile', profileRoute);
 app.use('/admin',adminRoute);
 app.use('/feedback', feedbackRoute);
 
+app.use((err, req, res, next) => {
+  if (err.code === "LIMIT_FILE_SIZE") {
+    return res
+      .status(413)
+      .json({ message: "File too large. Max 10MB allowed." });
+  }
+  console.error("Unhandled error:", err);
+  res.status(500).json({ message: "Internal Server Error" });
+});
 
 const PORT = process.env.PORT || 5000;
 

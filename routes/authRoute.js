@@ -1,7 +1,7 @@
 const express = require('express');
 const passport = require('passport');
 const router = express.Router();
-const {loginUser,registerUser,validateUser,googleAuth,handleGoogleCallback,fetchUser} = require('../controllers/authController');
+const {loginUser,registerUser,validateUser,googleAuth,handleGoogleCallback,fetchUser,getUser} = require('../controllers/authController');
 const {isAuthenticated} = require("../middleware/auth")
 
 
@@ -9,7 +9,7 @@ router.post("/register",registerUser);
 router.post("/login",loginUser);
 router.put("/validate",isAuthenticated,validateUser);
 router.get("/user/:userId",fetchUser); 
-
+router.get("/",isAuthenticated,getUser);
 
 router.get('/google', passport.authenticate('google', { scope: ['profile', 'email'] }));
 
@@ -17,6 +17,8 @@ router.get('/google', passport.authenticate('google', { scope: ['profile', 'emai
 router.get('/google/callback', passport.authenticate('google', {
   failureRedirect: '/auth/login',
 }), handleGoogleCallback);
+
+
 
 router.get('/profile', (req, res) => {
   res.send('Welcome to your profile!');
