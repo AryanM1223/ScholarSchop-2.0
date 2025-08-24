@@ -7,6 +7,7 @@ const { Sequelize, Op } = require('sequelize');
 const User = require('../models/userModel');
 const Item = require('../models/itemModel');
 const Report = require('../models/reportModel');
+const UserReport = require('../models/userReportModel');
 const fs = require('fs').promises;
 const readline = require('readline');
 const AuditLog = require('../models/auditLogModel'); // Make sure this model is correctly set up and migrated
@@ -1739,14 +1740,42 @@ exports.bulkVerifyUsers = async (req, res) => {
   }
 };
 
+// Add this function to your adminController.js
+exports.getMaintenanceStatus = async (req, res) => {
+  try {
+    const maintenanceMode = await getSetting('maintenanceMode', false);
+    const maintenanceMessage = await getSetting('maintenanceMessage', 'System is under maintenance. Please try again later.');
+    const estimatedDowntime = await getSetting('estimatedDowntime', 'Unknown');
+
+    if (maintenanceMode) {
+      res.status(503).json({
+        maintenance: true,
+        message: maintenanceMessage,
+        estimatedDowntime: estimatedDowntime
+      });
+    } else {
+      res.status(200).json({
+        maintenance: false
+      });
+    }
+  } catch (error) {
+    errorLogger.error('Error checking maintenance status:', error);
+    // Return maintenance false on error to allow app to work
+    res.status(200).json({
+      maintenance: false
+    });
+  }
+};
+
+
+
 
 exports.getMaintenancePage = async (req, res) => {
   try {
       const maintenanceMode = await getSetting('maintenanceMode', false);
       const maintenanceMessage = await getSetting('maintenanceMessage', 'System is under maintenance. Please try again later.');
 
-      // Note: No audit log for every hit on this endpoint as it can be public/high traffic.
-      // If this is an admin-only route for viewing maintenance page status, then an audit log could be added.
+      
 
       res.status(503).json({
           maintenance: true,
@@ -1754,7 +1783,6 @@ exports.getMaintenancePage = async (req, res) => {
           estimatedDowntime: await getSetting('estimatedDowntime', 'Unknown')
       });
   } catch (error) {
-      // No audit log for errors on this public page unless specifically requested
       res.status(503).json({
           maintenance: true,
           message: 'System is under maintenance. Please try again later.'
@@ -1996,6 +2024,271 @@ exports.deleteAdmin = async (req, res) => {
     res.status(500).json({ message: 'Error deleting admin', error: error.message });
   }
 };
+
+exports.getAllUserReports = async (req, res) => {
+    try {
+        const { page = 1, limit = 10, sortBy = 'createdAt', order = 'DESC', status = 'all', type = 'all' } = req.query;
+        const offset = (parseInt(page) - 1) * parseInt(limit);
+
+        const whereClause = {};
+        
+        if (status && status !== 'all') {
+            whereClause.status = status;
+        }
+        
+        if (type && type !== 'all') {
+            whereClause.type = type;
+        }
+
+        const { count, rows: userReports } = await UserReport.findAndCountAll({
+            where: whereClause,
+            limit: parseInt(limit),
+            offset: parseInt(offset),
+            include: [
+                {
+                    model: User,
+                    as: 'reporter',
+                    attributes: ['id', 'userName', 'email']
+                },
+                {
+                    model: User,
+                    as: 'reportedUser',
+                    attributes: ['id', 'userName', 'email', 'isVerified']
+                },
+                {
+                    model: UserReport.associations.resolver.target,
+                    as: 'resolver',
+                    attributes: ['id', 'username'],
+                    required: false
+                }
+            ],
+            order: [[sortBy, order]]
+        });
+
+        // Audit Log
+        await logAuditAction(
+            req.admin.id,
+            req.admin.username,
+            'VIEW_USER_REPORTS',
+            `Admin '${req.admin.username}' (ID: ${req.admin.id}) requested user reports list. Filters: Page: ${page}, Status: ${status}, Type: ${type}. Fetched ${userReports.length} out of ${count} total.`,
+            'LOW',
+            req.ip
+        );
+
+        res.status(200).json({
+            success: true,
+            userReports,
+            pagination: {
+                currentPage: parseInt(page),
+                totalPages: Math.ceil(count / parseInt(limit)),
+                totalReports: count,
+                hasNext: offset + userReports.length < count,
+                hasPrev: parseInt(page) > 1
+            }
+        });
+
+    } catch (error) {
+        errorLogger.error(`Error fetching user reports for admin ${req.admin.username}:`, error);
+        res.status(500).json({ message: 'Error fetching user reports', error: error.message });
+    }
+};
+
+exports.getUserReportById = async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const userReport = await UserReport.findByPk(id, {
+            include: [
+                {
+                    model: User,
+                    as: 'reporter',
+                    attributes: ['id', 'userName', 'email', 'isVerified', 'createdAt']
+                },
+                {
+                    model: User,
+                    as: 'reportedUser',
+                    attributes: ['id', 'userName', 'email', 'isVerified', 'createdAt']
+                },
+                {
+                    model: UserReport.associations.resolver.target,
+                    as: 'resolver',
+                    attributes: ['id', 'username'],
+                    required: false
+                }
+            ]
+        });
+
+        if (!userReport) {
+            await logAuditAction(
+                req.admin.id,
+                req.admin.username,
+                'VIEW_USER_REPORT_DETAILS_FAIL',
+                `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to view non-existent user report ID: ${id}`,
+                'HIGH',
+                req.ip
+            );
+            return res.status(404).json({ message: 'User report not found' });
+        }
+
+        await logAuditAction(
+            req.admin.id,
+            req.admin.username,
+            'VIEW_USER_REPORT_DETAILS',
+            `Admin '${req.admin.username}' (ID: ${req.admin.id}) viewed details for user report ID: ${id}. Status: ${userReport.status}. Type: ${userReport.type}.`,
+            'LOW',
+            req.ip
+        );
+
+        res.status(200).json({
+            success: true,
+            userReport
+        });
+
+    } catch (error) {
+        errorLogger.error(`Error fetching user report ${req.params.id} for admin ${req.admin.username}:`, error);
+        res.status(500).json({ message: 'Error fetching user report', error: error.message });
+    }
+};
+
+exports.resolveUserReport = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { action, notes } = req.body;
+
+        if (!req.admin || !req.admin.id) {
+            return res.status(401).json({ message: 'Unauthorized: Admin ID not found in request.' });
+        }
+
+        const userReport = await UserReport.findByPk(id, {
+            include: [
+                { model: User, as: 'reportedUser', attributes: ['id', 'userName'] }
+            ]
+        });
+
+        if (!userReport) {
+            await logAuditAction(
+                req.admin.id,
+                req.admin.username,
+                'ATTEMPT_RESOLVE_USER_REPORT_FAIL',
+                `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to resolve non-existent user report ID: ${id} with action: ${action}.`,
+                'HIGH',
+                req.ip
+            );
+            return res.status(404).json({ message: 'User report not found' });
+        }
+
+        if (userReport.status !== 'pending') {
+            await logAuditAction(
+                req.admin.id,
+                req.admin.username,
+                'ATTEMPT_RESOLVE_USER_REPORT_FAIL',
+                `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to resolve user report ID: ${id} which is already ${userReport.status}. Action: ${action}.`,
+                'HIGH',
+                req.ip
+            );
+            return res.status(400).json({ message: `User report already ${userReport.status}.` });
+        }
+
+        await userReport.update({
+            status: 'resolved',
+            resolvedBy: req.admin.id,
+            resolvedAt: new Date(),
+            adminNotes: notes,
+            action: action || 'none'
+        });
+
+        // Take action on the reported user if specified
+        if (action === 'user_suspended' || action === 'user_banned') {
+            await User.update(
+                { isVerified: false }, // or add a separate 'isSuspended' field
+                { where: { id: userReport.reportedUserId } }
+            );
+        }
+
+        await logAuditAction(
+            req.admin.id,
+            req.admin.username,
+            'USER_REPORT_RESOLVED',
+            `Resolved user report ID: ${id}. Action taken: ${action || 'none'}. Notes: ${notes || 'No notes provided'}. Report type: ${userReport.type}. Reported user: ${userReport.reportedUser?.userName} (ID: ${userReport.reportedUserId}).`,
+            'MEDIUM',
+            req.ip
+        );
+
+        res.status(200).json({
+            success: true,
+            message: 'User report resolved successfully',
+            userReport
+        });
+
+    } catch (error) {
+        errorLogger.error(`Error resolving user report ${req.params.id} by admin ${req.admin.username}:`, error);
+        res.status(500).json({ message: 'Error resolving user report', error: error.message });
+    }
+};
+
+exports.dismissUserReport = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { notes } = req.body;
+
+        if (!req.admin || !req.admin.id) {
+            return res.status(401).json({ message: 'Unauthorized: Admin ID not found in request.' });
+        }
+
+        const userReport = await UserReport.findByPk(id);
+
+        if (!userReport) {
+            await logAuditAction(
+                req.admin.id,
+                req.admin.username,
+                'ATTEMPT_DISMISS_USER_REPORT_FAIL',
+                `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to dismiss non-existent user report ID: ${id}.`,
+                'HIGH',
+                req.ip
+            );
+            return res.status(404).json({ message: 'User report not found' });
+        }
+
+        if (userReport.status !== 'pending') {
+            await logAuditAction(
+                req.admin.id,
+                req.admin.username,
+                'ATTEMPT_DISMISS_USER_REPORT_FAIL',
+                `Admin '${req.admin.username}' (ID: ${req.admin.id}) attempted to dismiss user report ID: ${id} which is already ${userReport.status}.`,
+                'HIGH',
+                req.ip
+            );
+            return res.status(400).json({ message: `User report already ${userReport.status}.` });
+        }
+
+        await userReport.update({
+            status: 'dismissed',
+            resolvedBy: req.admin.id,
+            resolvedAt: new Date(),
+            adminNotes: notes,
+            action: 'none'
+        });
+
+        await logAuditAction(
+            req.admin.id,
+            req.admin.username,
+            'USER_REPORT_DISMISSED',
+            `Dismissed user report ID: ${id}. Notes: ${notes || 'No notes provided'}. Report type: ${userReport.type}.`,
+            'MEDIUM',
+            req.ip
+        );
+
+        res.status(200).json({
+            success: true,
+            message: 'User report dismissed successfully'
+        });
+
+    } catch (error) {
+        errorLogger.error(`Error dismissing user report ${req.params.id} by admin ${req.admin.username}:`, error);
+        res.status(500).json({ message: 'Error dismissing user report', error: error.message });
+    }
+};
+
 
 exports.getSystemSettings = async (req, res) => {
   try {

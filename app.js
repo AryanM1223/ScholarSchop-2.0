@@ -11,6 +11,7 @@ const itemRoute = require('./routes/itemRoute');
 const serviceRoute = require('./routes/serviceRoute');
 const reportRoute = require('./routes/reportRoute');
 const profileRoute = require('./routes/profileRoute');
+const userReportRoute = require('./routes/userReportRoute');
 const { sequelize } = require('./config/db');
 const cors = require('cors');
 const adminRoute = require('./routes/adminRoute');
@@ -97,6 +98,8 @@ app.use('/service', serviceRoute);
 app.use('/profile', profileRoute);
 app.use('/admin',adminRoute);
 app.use('/feedback', feedbackRoute);
+app.use('/user-report', userReportRoute);
+
 
 app.use((err, req, res, next) => {
   if (err.code === "LIMIT_FILE_SIZE") {

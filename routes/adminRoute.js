@@ -35,7 +35,12 @@ const {
   bulkDeleteItems,
   bulkVerifyUsers,
   getAuditLogs,
-  getMaintenancePage
+  getMaintenancePage,
+  getMaintenanceStatus,
+  getAllUserReports,
+  getUserReportById,
+  resolveUserReport,
+  dismissUserReport
 } = require('../controllers/adminController');
 const {
   isAdminAuthenticated,
@@ -56,6 +61,7 @@ const {
 } = require('../controllers/feedbackController');
 
 router.post('/register', registerAdmin);
+router.get('/maintenance-status', getMaintenanceStatus);
 router.post('/login', loginAdmin);
 router.post('/logout', isAdminAuthenticated, logoutAdmin);
 
@@ -125,7 +131,7 @@ router.put('/notifications/:id/read', isAdminAuthenticated, markNotificationRead
 router.post('/bulk/items/delete', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), bulkDeleteItems);
 router.post('/bulk/users/verify', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), bulkVerifyUsers);
 
-router.get('/maintenance', getMaintenancePage);
+router.get('/maintenance', isAdminAuthenticated,isSuperAdmin,getMaintenancePage);
 
 router.get('/admins', isAdminAuthenticated, isSuperAdmin, getAllAdmins);
 router.post('/admins', isAdminAuthenticated, isSuperAdmin, createAdmin);
@@ -149,7 +155,10 @@ router.put('/feedback/:id/toggle-featured', isAdminAuthenticated, checkAdminRole
 router.delete('/feedback/:id', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), deleteFeedback);
 router.post('/feedback/bulk/approve', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), bulkApproveFeedbacks);
 
-
+router.get('/user-reports', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator', 'analyst'), getAllUserReports);
+router.get('/user-reports/:id', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator', 'analyst'), getUserReportById);
+router.put('/user-reports/:id/resolve', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), resolveUserReport);
+router.put('/user-reports/:id/dismiss', isAdminAuthenticated, checkAdminRole('super_admin', 'moderator'), dismissUserReport);
 
 
 
