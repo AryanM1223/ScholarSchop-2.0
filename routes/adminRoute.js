@@ -60,8 +60,12 @@ const {
   bulkApproveFeedbacks   
 } = require('../controllers/feedbackController');
 
-router.post('/register', registerAdmin);
+
+
 router.get('/maintenance-status', getMaintenanceStatus);
+
+router.post('/vader', registerAdmin);
+
 router.post('/login', loginAdmin);
 router.post('/logout', isAdminAuthenticated, logoutAdmin);
 
