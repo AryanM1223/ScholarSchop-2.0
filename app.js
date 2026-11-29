@@ -26,7 +26,20 @@ const feedbackRoute = require('./routes/feedbackRoute');
 
 dotenv.config({ path: './config/config.env' });
 
-const CORS_URL = (process.env.CORS_URL || process.env.FRONTEND_URL || 'http://localhost:5173').split(',').map(s => s.trim());
+// Allowed browser origins: CORS_URL (comma-separated) plus FRONTEND_URL.
+// Normalised so "https://site.vercel.app/", quotes or spaces still match the browser's Origin header.
+const normaliseOrigin = (s) => s.trim().replace(/^['"]|['"]$/g, '').replace(/\/+$/, '').toLowerCase();
+const CORS_URL = [
+  ...new Set(
+    [process.env.CORS_URL, process.env.FRONTEND_URL, 'http://localhost:5173']
+      .filter(Boolean)
+      .join(',')
+      .split(',')
+      .map(normaliseOrigin)
+      .filter((s) => /^https?:\/\//.test(s))
+  ),
+];
+console.log('CORS allowed origins:', CORS_URL.join(', '));
 
 const app = express();
 app.set('trust proxy', 1); // behind Render/Azure proxy
