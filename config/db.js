@@ -15,8 +15,21 @@ const options = {
     : {},
 };
 
-const sequelize = process.env.DATABASE_URL
-  ? new Sequelize(process.env.DATABASE_URL, options)
+// Tolerate common copy-paste mistakes: surrounding quotes, "psql '...'",
+// or "DATABASE_URL=..." pasted into the value box.
+let dbUrl = process.env.DATABASE_URL;
+if (dbUrl) {
+  const match = dbUrl.match(/postgres(?:ql)?:\/\/[^\s'"]+/);
+  if (!match) {
+    throw new Error(
+      "DATABASE_URL is set but does not contain a postgresql:// URL. Check the value in your host's environment settings."
+    );
+  }
+  dbUrl = match[0];
+}
+
+const sequelize = dbUrl
+  ? new Sequelize(dbUrl, options)
   : new Sequelize(
       process.env.DB_NAME || "scholarshop",
       process.env.DB_USER || "postgres",
