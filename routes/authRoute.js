@@ -15,7 +15,7 @@ router.get('/google', passport.authenticate('google', { scope: ['profile', 'emai
 
 
 router.get('/google/callback', passport.authenticate('google', {
-  failureRedirect: '/auth/login',
+  failureRedirect: `${(process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '')}/login?error=google_failed`,
 }), handleGoogleCallback);
 
 

@@ -188,22 +188,24 @@ exports.googleAuthCallback = async (accessToken, refreshToken, profile) => {
       throw new Error("Google profile did not provide an email");
     }
 
-    const [user, created] = await User.findOrCreate({
-      where: { googleId: profile.id },
-      defaults: {
-        userName: profile.displayName || `User_${Date.now()}`,
-        email,
-        profilePicUrl,
-        isVerified: true,
-      },
-    });
-
-    if (!created) {
-      let needsUpdate = false;
-      if (!user.email && email) { user.email = email; needsUpdate = true; }
-      if (!user.profilePicUrl && profilePicUrl) { user.profilePicUrl = profilePicUrl; needsUpdate = true; }
-      if (!user.isVerified) { user.isVerified = true; needsUpdate = true; }
-      if (needsUpdate) await user.save();
+    // 1) already linked to Google  2) existing email/password account -> link it  3) new user
+    let user = await User.findOne({ where: { googleId: profile.id } });
+    if (!user) {
+      user = await User.findOne({ where: { email } });
+      if (user) {
+        user.googleId = profile.id;
+        if (!user.profilePicUrl && profilePicUrl) user.profilePicUrl = profilePicUrl;
+        user.isVerified = true;
+        await user.save();
+      } else {
+        user = await User.create({
+          userName: profile.displayName || `User_${Date.now()}`,
+          email,
+          googleId: profile.id,
+          profilePicUrl,
+          isVerified: true,
+        });
+      }
     }
 
     return user;
@@ -217,8 +219,8 @@ exports.handleGoogleCallback = async (req, res) => {
     const user = req.user;
     if (user) {
       // Generate tokens manually for redirect
-      const accessToken = user.getJWTToken(process.env.JWT_EXPIRY, process.env.JWT_SECRET);
-      const refreshToken = user.getJWTToken(process.env.REFRESH_EXPIRY, process.env.REFRESH_SECRET);
+      const accessToken = user.getJWTToken(process.env.JWT_EXPIRY || '1d', process.env.JWT_SECRET);
+      const refreshToken = user.getJWTToken(process.env.REFRESH_EXPIRY || '15d', process.env.REFRESH_SECRET || process.env.JWT_SECRET);
       
       // Update user with refresh token
       await User.update(
@@ -227,7 +229,7 @@ exports.handleGoogleCallback = async (req, res) => {
       );
 
       // Set cookie for refresh token
-      const cookieExpiryDays = parseInt(process.env.COOKIE_EXPIRY, 10);
+      const cookieExpiryDays = parseInt(process.env.COOKIE_EXPIRY, 10) || 1;
       const options = {
         expires: new Date(Date.now() + cookieExpiryDays * 24 * 60 * 60 * 1000),
         httpOnly: true,
