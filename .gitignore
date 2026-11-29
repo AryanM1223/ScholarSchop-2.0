@@ -1,6 +1,5 @@
 node_modules/
-logs/activity.log
-logs/error.log
-config/
+logs/
 uploads/
 config/config.env
+.env
