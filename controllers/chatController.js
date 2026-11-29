@@ -99,3 +99,70 @@ exports.getChatBetweenUsers = async (req, res) => {
 
 
 
+
+// GET /chat/recent/:itemId
+// Seller: every message on the item. Anyone else: only messages they sent or received.
+// Oldest first, so the frontend can render it as a conversation.
+exports.getRecentChats = async (req, res) => {
+  try {
+    const { itemId } = req.params;
+    const item = await Item.findByPk(itemId);
+    if (!item) {
+      return res.status(404).json({ error: 'Item not found' });
+    }
+
+    const me = req.user.id;
+    const where = { itemId };
+    if (item.userId !== me) {
+      where[Sequelize.Op.or] = [{ userId: me }, { recieverId: me }];
+    }
+
+    const chats = await Chat.findAll({
+      where,
+      order: [['createdAt', 'ASC']],
+      raw: true,
+    });
+    return res.status(200).json(chats);
+  } catch (error) {
+    errorLogger.error('Error fetching recent chats:', error);
+    return res.status(500).json({ error: 'Failed to fetch recent chats' });
+  }
+};
+
+// GET /chat/history/:roomId   (roomId = "<itemId>-<buyerId>", used by the chat service)
+exports.getChatHistory = async (req, res) => {
+  try {
+    const [itemId, buyerIdStr] = String(req.params.roomId).split('-');
+    const buyerId = parseInt(buyerIdStr, 10);
+    if (!itemId || isNaN(buyerId)) {
+      return res.status(400).json({ error: 'Invalid room ID format' });
+    }
+
+    const item = await Item.findByPk(itemId);
+    if (!item) {
+      return res.status(404).json({ error: 'Item not found' });
+    }
+
+    const sellerId = item.userId;
+    const me = req.user.id;
+    if (me !== sellerId && me !== buyerId) {
+      return res.status(403).json({ error: 'Not a participant in this conversation' });
+    }
+
+    const chats = await Chat.findAll({
+      where: {
+        itemId,
+        [Sequelize.Op.or]: [
+          { userId: buyerId, recieverId: sellerId },
+          { userId: sellerId, recieverId: buyerId },
+        ],
+      },
+      order: [['createdAt', 'ASC']],
+      raw: true,
+    });
+    return res.status(200).json(chats);
+  } catch (error) {
+    errorLogger.error('Error fetching chat history:', error);
+    return res.status(500).json({ error: 'Failed to fetch chat history' });
+  }
+};
