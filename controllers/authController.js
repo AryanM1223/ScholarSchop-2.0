@@ -10,7 +10,10 @@ exports.registerUser = async(req,res) => {
 
 
   if (!email && !phoneNumber) {
-    return res.status(400).json({ message: "Either email or phone number is required" });
+    return res.status(400).json({ success: false, message: "Either email or phone number is required" });
+  }
+  if (!password || String(password).length < 6) {
+    return res.status(400).json({ success: false, message: "Password must be at least 6 characters" });
   }
 
   try {
@@ -24,7 +27,7 @@ exports.registerUser = async(req,res) => {
     });
 
     if (existingUser) {
-      return res.status(400).json({ message: 'User with this email or phone number already exists' });
+      return res.status(400).json({ success: false, message: 'An account with this email or phone number already exists. Try logging in.' });
     }
 
     const hashedpassword = await bcrypt.hash(password, 10);
@@ -41,7 +44,7 @@ exports.registerUser = async(req,res) => {
     
   } catch (error) {
     errorLogger.error("An error occurred", error);
-    return res.status(500).json({ message: 'Error registering user', error });
+    return res.status(500).json({ success: false, message: 'Error registering user' });
   }
 };
 

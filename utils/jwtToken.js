@@ -24,6 +24,9 @@ const sendToken = async (user, statusCode, res) => {
   };
 
 
+  // Never send the password hash or stored refresh token to the browser
+  const { password, refreshToken: _stored, ...safeUser } = user.toJSON ? user.toJSON() : user;
+
   res
     .status(statusCode)
     .cookie('refreshToken', refreshToken, options) 
@@ -32,7 +35,7 @@ const sendToken = async (user, statusCode, res) => {
       success: true,
       accessToken,
       refreshToken,
-      user, 
+      user: safeUser,
     });
 };
 module.exports = sendToken;

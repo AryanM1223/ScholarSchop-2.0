@@ -9,7 +9,7 @@ const User = sequelize.define('User', {
   },
   email: {
     type: DataTypes.STRING,
-    allowNull: false,
+    allowNull: true, // phone-only signups have no email
     unique: true,
   },
   phoneNumber: { 
