@@ -40,7 +40,7 @@ exports.registerUser = async(req,res) => {
       profilePicUrl
     });
 
-    sendToken(newUser, 200, res);
+    await sendToken(newUser, 200, res);
     
   } catch (error) {
     errorLogger.error("An error occurred", error);
@@ -83,10 +83,10 @@ exports.loginUser = async (req, res) => {
       return res.status(400).json({ message: "Invalid Password" });
     }
 
-    sendToken(user, 200, res);
+    await sendToken(user, 200, res);
   } catch (error) {
     errorLogger.error("An error occurred during login:", error);
-    return res.status(500).json({ message: "An error has occurred", error });
+    return res.status(500).json({ success: false, message: "Login failed on the server. Please try again." });
   }
 };
 
@@ -159,7 +159,7 @@ exports.googleAuth = async (req, res) => {
     let user = await User.findOne({ where: { email } });
 
     if (user) {
-      sendToken(user, 200, res);
+      await sendToken(user, 200, res);
     } else {
       user = await User.create({
         userName: displayName || `User_${Date.now()}`, // Use userName consistently
@@ -169,7 +169,7 @@ exports.googleAuth = async (req, res) => {
         isVerified: true,
       });
 
-      sendToken(user, 201, res);
+      await sendToken(user, 201, res);
     }
 
     activityLogger.info(`Google OAuth login successful for user: ${email}`);

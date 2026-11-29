@@ -104,8 +104,13 @@ passport.deserializeUser((user, done) => {
 });
 
 
+const REQUIRED_ENV = ['DATABASE_URL', 'JWT_SECRET', 'REFRESH_SECRET', 'FRONTEND_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_SECRET', 'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'];
+const missingEnv = () => REQUIRED_ENV.filter((k) => !process.env[k]);
+if (missingEnv().length) console.warn('Missing environment variables:', missingEnv().join(', '));
+
 app.get('/health', (req, res) => res.json({
   status: 'ok',
+  missingEnv: missingEnv(),
   commit: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7),
   corsAllowedOrigins: CORS_URL,
   frontendUrlSet: !!process.env.FRONTEND_URL,

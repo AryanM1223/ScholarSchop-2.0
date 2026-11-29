@@ -1,20 +1,23 @@
 const User = require('../models/userModel');
 
 const sendToken = async (user, statusCode, res) => {
-  const accessToken = user.getJWTToken(process.env.JWT_EXPIRY, process.env.JWT_SECRET);
-  const refreshToken = user.getJWTToken(process.env.REFRESH_EXPIRY, process.env.REFRESH_SECRET);
+  // Sensible defaults so a missing expiry variable can't break login
+  const jwtExpiry = process.env.JWT_EXPIRY || '1d';
+  const refreshExpiry = process.env.REFRESH_EXPIRY || '15d';
+  const refreshSecret = process.env.REFRESH_SECRET || process.env.JWT_SECRET;
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET is not set on the server');
+  }
 
-  
+  const accessToken = user.getJWTToken(jwtExpiry, process.env.JWT_SECRET);
+  const refreshToken = user.getJWTToken(refreshExpiry, refreshSecret);
+
   await User.update(
-    { refreshToken }, 
-    { where: { id: user.id } } 
+    { refreshToken },
+    { where: { id: user.id } }
   );
 
- 
-  const cookieExpiryDays = parseInt(process.env.COOKIE_EXPIRY, 10);
-  if (isNaN(cookieExpiryDays)) {
-    throw new Error('COOKIE_EXPIRY must be a valid number.');
-  }
+  const cookieExpiryDays = parseInt(process.env.COOKIE_EXPIRY, 10) || 1;
 
   const options = {
     expires: new Date(Date.now() + cookieExpiryDays * 24 * 60 * 60 * 1000), 
