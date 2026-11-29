@@ -18,7 +18,9 @@ const sendToken = async (user, statusCode, res) => {
 
   const options = {
     expires: new Date(Date.now() + cookieExpiryDays * 24 * 60 * 60 * 1000), 
-    httpOnly: true, 
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
   };
 
 

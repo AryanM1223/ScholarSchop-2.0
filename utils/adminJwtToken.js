@@ -21,7 +21,7 @@ const sendAdminToken = async (admin, statusCode, res) => {
     expires: new Date(Date.now() + cookieExpiryDays * 24 * 60 * 60 * 1000),
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict'
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict'
   };
 
   // Enhanced admin data with permissions

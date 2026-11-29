@@ -26,7 +26,7 @@ const feedbackRoute = require('./routes/feedbackRoute');
 
 dotenv.config({ path: './config/config.env' });
 
-const CORS_URL = (process.env.CORS_URL || 'https://scholarshop.shop').split(',').map(s => s.trim());
+const CORS_URL = (process.env.CORS_URL || process.env.FRONTEND_URL || 'http://localhost:5173').split(',').map(s => s.trim());
 
 const app = express();
 app.set('trust proxy', 1); // behind Render/Azure proxy
@@ -66,7 +66,7 @@ app.use(passport.session());
 passport.use(new GoogleStrategy({
   clientID: process.env.GOOGLE_CLIENT_ID,
   clientSecret: process.env.GOOGLE_SECRET,
-  callbackURL: `${process.env.BACKEND_URL || 'https://api.scholarshop.shop'}/auth/google/callback`,
+  callbackURL: `${process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5000'}/auth/google/callback`,
   scope: ['profile', 'email'],
 }, async (accessToken, refreshToken, profile, done) => {
   console.log('Google Strategy - Profile received:', profile.id, profile.emails[0]?.value);
