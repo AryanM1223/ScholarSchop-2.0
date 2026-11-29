@@ -19,10 +19,13 @@ const options = {
 // or "DATABASE_URL=..." pasted into the value box.
 let dbUrl = process.env.DATABASE_URL;
 if (dbUrl) {
-  const match = dbUrl.match(/postgres(?:ql)?:\/\/[^\s'"]+/);
+  const match = dbUrl.match(/postgres(?:ql)?:\/\/[^\s'"<>]+/i);
   if (!match) {
+    // Show only the first few characters so the log helps without leaking the password.
+    const preview = JSON.stringify(dbUrl.slice(0, 14));
     throw new Error(
-      "DATABASE_URL is set but does not contain a postgresql:// URL. Check the value in your host's environment settings."
+      `DATABASE_URL does not contain a postgresql:// URL. It is ${dbUrl.length} characters long and starts with ${preview}. ` +
+        "Paste the full connection string from Neon (it starts with postgresql://)."
     );
   }
   dbUrl = match[0];
