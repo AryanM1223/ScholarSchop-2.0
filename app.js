@@ -104,7 +104,13 @@ passport.deserializeUser((user, done) => {
 });
 
 
-app.get('/health', (req, res) => res.json({ status: 'ok' }));
+app.get('/health', (req, res) => res.json({
+  status: 'ok',
+  commit: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7),
+  corsAllowedOrigins: CORS_URL,
+  frontendUrlSet: !!process.env.FRONTEND_URL,
+  corsUrlSet: !!process.env.CORS_URL,
+}));
 
 app.use('/auth', authRoute);
 app.use('/item', itemRoute); 
