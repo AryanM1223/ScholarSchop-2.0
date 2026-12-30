@@ -2,6 +2,8 @@
 
 A robust backend service for a peer-to-peer marketplace platform, enabling users to buy, sell, and trade items with integrated real-time chat.
 
+**Live:** https://scholar-shop-front-haf7.vercel.app
+
 ## 📖 Overview
 
 ScholarShop 2.0 is a modern Node.js backend application powering a feature-rich marketplace. It exposes RESTful APIs for user authentication, item management, real-time chat, reporting, and profile management.
@@ -43,8 +45,8 @@ ScholarShop 2.0 is a modern Node.js backend application powering a feature-rich 
 
 3. **Set up environment variables:**
     ```bash
-    cp .env.example .env
-    # Edit .env with your configuration
+    cp config/config.env.example config/config.env
+    # Edit config/config.env with your configuration
     ```
 
 4. **Start the development server:**
